@@ -306,31 +306,4 @@ mod tests {
 
         f.await
     }
-
-    // #[async_std::test]
-    // async fn test_signal_event_subscribing_2() {
-    //     let signal = Arc::new(Mutex::new(Signal::new(&false, false)));
-    //
-    //     let s2 = signal.clone();
-    //
-    //     let t1 = async_std::task::spawn(async move {
-    //         let s1 = signal;
-    //         println!("Waiting for event");
-    //         let f = s1.lock().unwrap().wait_for_event();
-    //         f.await;
-    //         println!("Event occurred")
-    //     });
-    //
-    //     let t2 = async_std::task::spawn(async move {
-    //         println!("Assigning new value to signal");
-    //         s2.lock().unwrap().assign(&true);
-    //
-    //         println!("Switching signal");
-    //         s2.lock().unwrap().switch();
-    //         ()
-    //     });
-    //
-    //     t1.await;
-    //     t2.await;
-    // }
 }
