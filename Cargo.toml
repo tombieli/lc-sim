@@ -1,0 +1,16 @@
+[package]
+name = "lc-sim"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+members = [
+    "lc-sim-proc",
+]
+
+[dependencies]
+lc-sim-proc = { path = "lc-sim-proc" }
+
+[dev-dependencies]
+async-std = { version = "1.13.0", features = ["attributes"] }
+

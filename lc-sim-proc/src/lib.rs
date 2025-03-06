@@ -1,0 +1,25 @@
+extern crate proc_macro;
+use crate::component::derive_component_impl;
+use crate::switchable::derive_switchable_impl;
+use crate::process::process_impl;
+use proc_macro::TokenStream;
+pub(crate) use utils::generics_anonymisation;
+pub(crate) use utils::lc_sim_core_prefix;
+
+mod switchable;
+mod component;
+mod utils;
+mod process;
+
+#[proc_macro_derive(Switchable, attributes(signal, component))]
+pub fn derive_switchable(item: TokenStream) -> TokenStream {
+    derive_switchable_impl(item)
+}
+
+#[proc_macro_derive(Component, attributes(component, processes))]
+pub fn derive_component(item: TokenStream) -> TokenStream {
+    derive_component_impl(item)
+}
+
+#[proc_macro_attribute]
+pub fn process(attr: TokenStream, item: TokenStream) -> TokenStream { process_impl(attr, item) }

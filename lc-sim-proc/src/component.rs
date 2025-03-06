@@ -1,0 +1,110 @@
+use proc_macro::TokenStream;
+use proc_macro2::Ident;
+use proc_macro2::TokenStream as TokenStream2;
+use quote::{quote, quote_spanned};
+use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
+use syn::{parse_macro_input, Data, DeriveInput, Field, Meta, MetaList, Path, PathSegment, Token};
+use super::{generics_anonymisation, lc_sim_core_prefix};
+
+#[derive(thiserror::Error, Debug)]
+enum Error {
+    #[error("Syntax error: {0}")]
+    SynError(#[from] syn::Error),
+    #[error("{0}")]
+    Other(String),
+}
+
+
+fn extract_symbols_from_meta_list(list: &MetaList) -> Result<Vec<Path>, Error> {
+    let punctuated: Punctuated<Path, Token![,]> = list.parse_args_with(Punctuated::parse_terminated)?;
+    Ok(punctuated.into_iter().collect())
+}
+
+fn component_test(field: &Field) -> bool {
+    for attr in field.attrs.iter() {
+        if attr.path().is_ident("component") {
+            return true;
+        }
+    }
+
+    false
+}
+
+pub fn derive_component_impl(item: TokenStream) -> TokenStream {
+    let prefix = lc_sim_core_prefix();
+    let input = parse_macro_input!(item as DeriveInput);
+    let ty_name = &input.ident;
+    let generics = generics_anonymisation(&input.generics);
+
+    let data = match input.data {
+        Data::Struct(ref data) => data,
+        _ => {
+            let msg = format!("{ty_name} is not a struct. Only structs are supported for automatic Component derivation.");
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    };
+
+    let processes_res: Result<Vec<_>, Error> = input.attrs.iter()
+        .filter(|a| a.path().is_ident("processes"))
+        .map(|a| match &a.meta {
+            Meta::List(list) => extract_symbols_from_meta_list(list),
+            _ => Err(Error::Other("Please specify attribute in form #[processes(process_ident_1, process_ident_2, ...)]".to_owned()))
+        })
+        .collect();
+
+    let processes: Vec<Path> = match processes_res {
+        Ok(v) => v.into_iter().flat_map(|v| v.into_iter()).collect(),
+        Err(e) => {
+            let msg = e.to_string();
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    };
+
+    let mut component_statements = TokenStream2::new();
+    for (no, f) in data.fields.iter().enumerate().filter(|(_, f)| component_test(f)) {
+        let f_name = f.ident.clone().unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+        component_statements.extend(quote! {
+            {
+                let sub = component.borrow().#f_name.clone();
+                #prefix::Component::register_processes(sub, simulation_api.clone());
+            }
+        });
+    }
+
+    let mut processes_statements = TokenStream2::new();
+    for proc in processes {
+        let proc = if proc.segments.len() == 1 {
+            let mut new_segments = Punctuated::<PathSegment, Token![::]>::new();
+            new_segments.push(PathSegment::from(ty_name.clone()));
+            new_segments.extend(proc.segments.clone().into_iter());
+            Path {
+                leading_colon: None,
+                segments: new_segments
+            }
+        } else {
+            proc
+        };
+        processes_statements.extend(quote_spanned! { proc.span() =>
+            simulation_api.spawn_process(
+                #prefix::box_future( #proc (component.clone(), simulation_api.clone()))
+            );
+        });
+    }
+
+
+
+    TokenStream::from(quote! {
+        #[automatically_derived]
+        impl<'a> #prefix::Component<'a> for #ty_name #generics {
+            fn register_processes(component: std::rc::Rc<std::cell::RefCell<Self>>, simulation_api: #prefix::SimulationApi<'a>) {
+                #processes_statements
+                #component_statements
+            }
+        }
+    })
+}
