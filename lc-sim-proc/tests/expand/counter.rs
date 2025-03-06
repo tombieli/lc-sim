@@ -1,5 +1,5 @@
 use lc_sim::core::{
-    Component, InputSignal, OutputSignal, Signal, Simulation, SimulationApi, Switchable,
+    InputSignal, OutputSignal, Signal, Simulation, SimulationApi,
 };
 use lc_sim_proc::{Component, Switchable, process};
 use std::cell::RefCell;
