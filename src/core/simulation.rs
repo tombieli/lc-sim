@@ -82,7 +82,7 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
     }
 
     pub async fn run_simulation_for(&mut self, duration: Duration) {
-        let mut current_time = self.time_elapsed.borrow().clone();
+        let mut current_time = *self.time_elapsed.borrow();
 
         let end = current_time + duration;
 
@@ -153,7 +153,7 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
                         current_time = *next;
                     }
                     _ => {
-                        current_time = current_time + Duration::from_micros(1);
+                        current_time += Duration::from_micros(1);
                     }
                 }
 
@@ -194,7 +194,7 @@ impl<'a> SimulationApi<'a> {
         }
     }
     pub fn time_elapsed(&self) -> Duration {
-        self.time_elapsed.borrow().clone()
+        *self.time_elapsed.borrow()
     }
 
     pub fn wait(&self, duration: Duration) -> impl Future<Output = ()> + use<> {
@@ -213,7 +213,7 @@ impl<'a> SimulationApi<'a> {
         'b: 'a,
     {
         let id = self.id_provider.fetch_add(1, Ordering::Relaxed) as TaskId;
-        let task = RefCell::new(Task::new(id, future));
+        let task = RefCell::new(Task::new(future));
         self.tasks.borrow_mut().insert(id, task);
     }
 }
@@ -227,14 +227,12 @@ type TaskId = usize;
 type WakeSender = Sender<TaskId>;
 
 struct Task<'a> {
-    task_id: TaskId,
     future: Mutex<Option<BoxFuture<'a, ()>>>,
 }
 
 impl<'a> Task<'a> {
-    fn new(task_id: TaskId, future: BoxFuture<'a, ()>) -> Self {
+    fn new(future: BoxFuture<'a, ()>) -> Self {
         Task {
-            task_id,
             future: Mutex::new(Some(future)),
         }
     }

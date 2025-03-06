@@ -101,6 +101,7 @@ where
         self.next.replace(next.clone());
     }
 
+    #[allow(dead_code)]
     fn subscribers(&self) -> &SignalSubscribers {
         &self.subscribers
     }
@@ -250,6 +251,7 @@ where
         self.state.wait_for_event()
     }
 
+    #[allow(dead_code)]
     pub fn subscribers(&self) -> &SignalSubscribers {
         &self.state.subscribers
     }
