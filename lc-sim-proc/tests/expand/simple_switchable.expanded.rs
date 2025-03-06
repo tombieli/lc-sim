@@ -14,9 +14,3 @@ impl ::core::default::Default for QuasiComponent {
         }
     }
 }
-#[automatically_derived]
-impl ::lc_sim::core::Switchable for QuasiComponent {
-    fn switch(&self) {
-        self.clock.switch();
-    }
-}

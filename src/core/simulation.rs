@@ -81,15 +81,15 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 
                 if !to_poll.is_empty() {
                     for task_id in to_poll {
-                        let res = if let Some(task_cell) = self.tasks.borrow_mut().get(&task_id) {
+                        let res = match self.tasks.borrow_mut().get(&task_id) { Some(task_cell) => {
                             let task = task_cell.borrow_mut();
                             let waker = Waker::from(Arc::new(TaskWaker::new(task_id, self.wake_sender.clone())));
                             let mut context = Context::from_waker(&waker);
                             let mut locked_future = task.future.lock().expect("Failed to lock task");
                             locked_future.as_mut().map(|future| future.as_mut().poll(&mut context))
-                        } else {
+                        } _ => {
                             None
-                        };
+                        }};
 
                         if let Some(Poll::Ready(_)) = res {
                             self.tasks.borrow_mut().remove(&task_id);
@@ -127,11 +127,11 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 
             {
                 let time_points = self.time_points.borrow_mut();
-                if let Some((next, _)) = time_points.first_key_value() {
+                match time_points.first_key_value() { Some((next, _)) => {
                     current_time = *next;
-                } else {
+                } _ => {
                     current_time = current_time + Duration::from_micros(1);
-                }
+                }}
 
                 self.time_elapsed.replace(current_time);
             }
@@ -173,7 +173,7 @@ impl<'a> SimulationApi<'a> {
         self.time_elapsed.borrow().clone()
     }
 
-    pub fn wait(&self, duration: Duration) -> impl Future<Output=()> {
+    pub fn wait(&self, duration: Duration) -> impl Future<Output=()> + use<> {
         let tp = self.time_elapsed() + duration;
 
         let future = WaitFuture::default();

@@ -13,7 +13,7 @@ impl SignalSubscribers {
         self.0.borrow_mut().push_back(state);
     }
 
-    pub fn wait_for_event_on_any(signal_subscribers: &[&SignalSubscribers]) -> impl Future<Output=()> {
+    pub fn wait_for_event_on_any(signal_subscribers: &[&SignalSubscribers]) -> impl Future<Output=()> + use<> {
         let future = WaitFuture::default();
         for s in signal_subscribers {
             s.add(future.state().clone());
@@ -87,7 +87,7 @@ where
         self.current()
     }
 
-    fn wait_for_event(&self) -> impl Future<Output=()> {
+    fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
         let future = WaitFuture::default();
 
         self.subscribers.add(future.state().clone());
@@ -173,7 +173,7 @@ where
         self.state.get()
     }
 
-    pub fn wait_for_event(&self) -> impl Future<Output=()> {
+    pub fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
         self.state.wait_for_event()
     }
 
@@ -243,7 +243,7 @@ where
         self.state.get()
     }
 
-    pub fn wait_for_event(&self) -> impl Future<Output=()> {
+    pub fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
         self.state.wait_for_event()
     }
 

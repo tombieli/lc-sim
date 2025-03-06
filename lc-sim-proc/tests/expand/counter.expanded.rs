@@ -1,7 +1,7 @@
 use lc_sim::core::{
     Component, InputSignal, OutputSignal, Signal, Simulation, SimulationApi, Switchable,
 };
-use lc_sim_proc::{Component, Switchable, process};
+use lc_sim_proc::{process, Component, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -12,87 +12,12 @@ struct Counter {
     state: Signal<u8>,
     out_o: OutputSignal<u8>,
 }
-#[automatically_derived]
-impl ::lc_sim::core::Switchable for Counter {
-    fn switch(&self) {
-        self.state.switch();
-    }
-}
-#[automatically_derived]
-impl<'a> ::lc_sim::core::Component<'a> for Counter {
-    fn register_processes(
-        component: std::rc::Rc<std::cell::RefCell<Self>>,
-        simulation_api: ::lc_sim::core::SimulationApi<'a>,
-    ) {
-        simulation_api
-            .spawn_process(
-                ::lc_sim::core::box_future(
-                    Counter::counter_process(component.clone(), simulation_api.clone()),
-                ),
-            );
-        simulation_api
-            .spawn_process(
-                ::lc_sim::core::box_future(
-                    Counter::send_output(component.clone(), simulation_api.clone()),
-                ),
-            );
-    }
-}
 impl Counter {
     pub fn new(clk_i: InputSignal<bool>, out_o: OutputSignal<u8>) -> Self {
         Self {
             clk_i,
             state: Default::default(),
             out_o,
-        }
-    }
-    async fn counter_process<'b>(
-        component: Rc<RefCell<Self>>,
-        _: ::lc_sim::core::SimulationApi<'b>,
-    ) {
-        loop {
-            {
-                let rc_cloned = component.clone();
-                let f = ::lc_sim::core::SignalSubscribers::wait_for_event_on_any(
-                    &[rc_cloned.borrow().clk_i.subscribers()],
-                );
-                f.await
-            }
-            {
-                let component = component.clone();
-                if component.borrow().clk_i.get() {
-                    let that = component.borrow();
-                    let new_value = that.state.get() + 1;
-                    that.state.assign(&new_value);
-                    {
-                        ::std::io::_print(format_args!("Incr: {0}\n", new_value));
-                    };
-                }
-            }
-        }
-    }
-    async fn send_output<'a>(
-        component: Rc<RefCell<Self>>,
-        _: ::lc_sim::core::SimulationApi<'a>,
-    ) {
-        loop {
-            {
-                let rc_cloned = component.clone();
-                let f = ::lc_sim::core::SignalSubscribers::wait_for_event_on_any(
-                    &[rc_cloned.borrow().state.subscribers()],
-                );
-                f.await
-            }
-            {
-                let component = component.clone();
-                if component.borrow().state.changed() {
-                    let that = component.borrow();
-                    that.out_o.assign(&that.state.get());
-                    {
-                        ::std::io::_print(format_args!("Copy\n"));
-                    };
-                }
-            }
         }
     }
 }
@@ -104,32 +29,6 @@ struct TestBench {
     counter: Rc<RefCell<Counter>>,
     #[signal]
     result: Signal<u8>,
-}
-#[automatically_derived]
-impl ::lc_sim::core::Switchable for TestBench {
-    fn switch(&self) {
-        self.clk.switch();
-        self.counter.switch();
-        self.result.switch();
-    }
-}
-#[automatically_derived]
-impl<'a> ::lc_sim::core::Component<'a> for TestBench {
-    fn register_processes(
-        component: std::rc::Rc<std::cell::RefCell<Self>>,
-        simulation_api: ::lc_sim::core::SimulationApi<'a>,
-    ) {
-        simulation_api
-            .spawn_process(
-                ::lc_sim::core::box_future(
-                    TestBench::clock(component.clone(), simulation_api.clone()),
-                ),
-            );
-        {
-            let sub = component.borrow().counter.clone();
-            ::lc_sim::core::Component::register_processes(sub, simulation_api.clone());
-        }
-    }
 }
 impl Default for TestBench {
     fn default() -> Self {
