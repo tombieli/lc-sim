@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
@@ -43,21 +43,33 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
         ret
     }
 
-    pub fn init(&self)
-    {
+    pub fn init(&self) {
         C::register_processes(
             self.main_component.clone(),
-            SimulationApi::new(self.time_elapsed.clone(), self.wait_sender.clone(), self.tasks.clone(), self.id_provider.clone()),
+            SimulationApi::new(
+                self.time_elapsed.clone(),
+                self.wait_sender.clone(),
+                self.tasks.clone(),
+                self.id_provider.clone(),
+            ),
         );
 
         for task_id in self.tasks.borrow().keys() {
-            self.wake_sender.send(*task_id).expect("Failed to wake task in init");
+            self.wake_sender
+                .send(*task_id)
+                .expect("Failed to wake task in init");
         }
     }
 
-    fn get_time_points_to_wake(&mut self, current_time: &Duration) -> Vec<Arc<Mutex<WaitCallbackState>>> {
+    fn get_time_points_to_wake(
+        &mut self,
+        current_time: &Duration,
+    ) -> Vec<Arc<Mutex<WaitCallbackState>>> {
         let mut time_points = self.time_points.borrow_mut();
-        let keys: Vec<_> = time_points.range(..=current_time).map(|(k, _)| *k).collect();
+        let keys: Vec<_> = time_points
+            .range(..=current_time)
+            .map(|(k, _)| *k)
+            .collect();
         let mut ret = vec![];
 
         for key in keys {
@@ -81,15 +93,22 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 
                 if !to_poll.is_empty() {
                     for task_id in to_poll {
-                        let res = match self.tasks.borrow_mut().get(&task_id) { Some(task_cell) => {
-                            let task = task_cell.borrow_mut();
-                            let waker = Waker::from(Arc::new(TaskWaker::new(task_id, self.wake_sender.clone())));
-                            let mut context = Context::from_waker(&waker);
-                            let mut locked_future = task.future.lock().expect("Failed to lock task");
-                            locked_future.as_mut().map(|future| future.as_mut().poll(&mut context))
-                        } _ => {
-                            None
-                        }};
+                        let res = match self.tasks.borrow_mut().get(&task_id) {
+                            Some(task_cell) => {
+                                let task = task_cell.borrow_mut();
+                                let waker = Waker::from(Arc::new(TaskWaker::new(
+                                    task_id,
+                                    self.wake_sender.clone(),
+                                )));
+                                let mut context = Context::from_waker(&waker);
+                                let mut locked_future =
+                                    task.future.lock().expect("Failed to lock task");
+                                locked_future
+                                    .as_mut()
+                                    .map(|future| future.as_mut().poll(&mut context))
+                            }
+                            _ => None,
+                        };
 
                         if let Some(Poll::Ready(_)) = res {
                             self.tasks.borrow_mut().remove(&task_id);
@@ -112,7 +131,9 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 
                 if !to_wake.is_empty() {
                     for tp in to_wake.into_iter() {
-                        let mut state = tp.lock().expect("Trying to get WaitCallBackState in run_simulation_for");
+                        let mut state = tp
+                            .lock()
+                            .expect("Trying to get WaitCallBackState in run_simulation_for");
                         state.wake();
                     }
                     idle = false;
@@ -127,11 +148,14 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 
             {
                 let time_points = self.time_points.borrow_mut();
-                match time_points.first_key_value() { Some((next, _)) => {
-                    current_time = *next;
-                } _ => {
-                    current_time = current_time + Duration::from_micros(1);
-                }}
+                match time_points.first_key_value() {
+                    Some((next, _)) => {
+                        current_time = *next;
+                    }
+                    _ => {
+                        current_time = current_time + Duration::from_micros(1);
+                    }
+                }
 
                 self.time_elapsed.replace(current_time);
             }
@@ -173,12 +197,14 @@ impl<'a> SimulationApi<'a> {
         self.time_elapsed.borrow().clone()
     }
 
-    pub fn wait(&self, duration: Duration) -> impl Future<Output=()> + use<> {
+    pub fn wait(&self, duration: Duration) -> impl Future<Output = ()> + use<> {
         let tp = self.time_elapsed() + duration;
 
         let future = WaitFuture::default();
 
-        self.wait_sender.send((tp, future.state().clone())).expect("Failed to send wait callback");
+        self.wait_sender
+            .send((tp, future.state().clone()))
+            .expect("Failed to send wait callback");
         future
     }
 
@@ -192,8 +218,8 @@ impl<'a> SimulationApi<'a> {
     }
 }
 
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output=T> + 'a>>;
-pub fn box_future<'a, T, F: Future<Output=T> + 'a>(future: F) -> BoxFuture<'a, T> {
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+pub fn box_future<'a, T, F: Future<Output = T> + 'a>(future: F) -> BoxFuture<'a, T> {
     Pin::from(Box::new(future))
 }
 
@@ -206,8 +232,7 @@ struct Task<'a> {
 }
 
 impl<'a> Task<'a> {
-    fn new(task_id: TaskId, future: BoxFuture<'a, ()>) -> Self
-    {
+    fn new(task_id: TaskId, future: BoxFuture<'a, ()>) -> Self {
         Task {
             task_id,
             future: Mutex::new(Some(future)),
@@ -231,17 +256,19 @@ impl TaskWaker {
 
 impl Wake for TaskWaker {
     fn wake(self: Arc<Self>) {
-        self.wake_sender.send(self.task_id).expect("Failed to wake Task")
+        self.wake_sender
+            .send(self.task_id)
+            .expect("Failed to wake Task")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::core::{Signal, SimulationApi, Simulation};
+    use crate::core::{Signal, Simulation, SimulationApi};
+    use lc_sim_proc::{Component, Switchable};
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
-    use lc_sim_proc::{Component, Switchable};
 
     #[async_std::test]
     async fn test_clock() {
@@ -249,11 +276,14 @@ mod tests {
         #[processes(clock_test, clock_setter)]
         struct TestBench {
             #[signal]
-            clock: Signal<bool>
+            clock: Signal<bool>,
         }
 
         impl TestBench {
-            async fn clock_test<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
+            async fn clock_test<'a>(
+                component: Rc<RefCell<Self>>,
+                simulation_api: SimulationApi<'a>,
+            ) {
                 let component = component.clone();
 
                 loop {
@@ -269,7 +299,10 @@ mod tests {
                 }
             }
 
-            async fn clock_setter<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
+            async fn clock_setter<'a>(
+                component: Rc<RefCell<Self>>,
+                simulation_api: SimulationApi<'a>,
+            ) {
                 let interval = Duration::from_micros(50);
 
                 simulation_api.wait(interval).await;
@@ -293,6 +326,8 @@ mod tests {
 
         let mut simulation = Simulation::<TestBench>::new();
 
-        simulation.run_simulation_for(Duration::from_millis(1)).await
+        simulation
+            .run_simulation_for(Duration::from_millis(1))
+            .await
     }
 }

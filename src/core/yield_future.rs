@@ -8,7 +8,7 @@ pub struct YieldFuture {
 }
 
 impl YieldFuture {
-    pub fn yield_now() -> impl Future<Output=()> {
+    pub fn yield_now() -> impl Future<Output = ()> {
         YieldFuture::default()
     }
 }

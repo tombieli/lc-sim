@@ -1,11 +1,15 @@
 use super::lc_sim_core_prefix;
+use crate::utils::lc_sim_prefix;
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span};
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{parse_macro_input, parse_quote, Block, Expr, FnArg, GenericArgument, GenericParam, Generics, ImplItemFn, Lifetime, LifetimeParam, Pat, PatIdent, PatType, PathArguments, PathSegment, QSelf, Signature, Token, Type, TypePath};
-use crate::utils::lc_sim_prefix;
+use syn::{
+    Block, Expr, FnArg, GenericArgument, GenericParam, Generics, ImplItemFn, Lifetime,
+    LifetimeParam, Pat, PatIdent, PatType, PathArguments, PathSegment, QSelf, Signature, Token,
+    Type, TypePath, parse_macro_input, parse_quote,
+};
 
 struct SensitivityList {
     signals: Punctuated<Ident, Token![,]>,
@@ -14,15 +18,20 @@ struct SensitivityList {
 impl Parse for SensitivityList {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let signals = input.call(Punctuated::<Ident, Token![,]>::parse_separated_nonempty)?;
-        Ok(Self {
-            signals
-        })
+        Ok(Self { signals })
     }
 }
 
-
-fn validate_type(ty: &Type, ty_name: &'static str, generics_validator: impl FnOnce(&PathArguments) -> bool) -> bool {
-    if let Type::Path(TypePath { qself: None::<QSelf>, path }) = ty {
+fn validate_type(
+    ty: &Type,
+    ty_name: &'static str,
+    generics_validator: impl FnOnce(&PathArguments) -> bool,
+) -> bool {
+    if let Type::Path(TypePath {
+        qself: None::<QSelf>,
+        path,
+    }) = ty
+    {
         let element = path.segments.iter().find(|ps| ps.ident == ty_name);
         if let Some(PathSegment { arguments, .. }) = element {
             return generics_validator(arguments);
@@ -31,7 +40,10 @@ fn validate_type(ty: &Type, ty_name: &'static str, generics_validator: impl FnOn
     false
 }
 
-fn validate_generics(path_arguments: &PathArguments, type_validator: impl Fn(&Type) -> bool) -> bool {
+fn validate_generics(
+    path_arguments: &PathArguments,
+    type_validator: impl Fn(&Type) -> bool,
+) -> bool {
     if let PathArguments::AngleBracketed(rc_gen) = path_arguments {
         rc_gen.args.iter().any(|ga| {
             if let GenericArgument::Type(ty) = ga {
@@ -89,7 +101,7 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     let lifetime = function.sig.generics.params.iter().find_map(|gp| match gp {
         GenericParam::Lifetime(ltp) => Some(&ltp.lifetime),
-        _ => None
+        _ => None,
     });
 
     let (lifetime, need_to_append_lt) = if let Some(l) = lifetime {
@@ -98,14 +110,14 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         (Lifetime::new("'a", Span::call_site()), true)
     };
 
-
     let (component_arg, api_arg) = match args.as_slice() {
-        &[ca @ FnArg::Typed(component_pat_type), aa @ FnArg::Typed(api_arg_type)]
-        if is_component_type_valid(component_pat_type) && is_api_arg_type_valid(api_arg_type) => {
+        &[
+            ca @ FnArg::Typed(component_pat_type),
+            aa @ FnArg::Typed(api_arg_type),
+        ] if is_component_type_valid(component_pat_type) && is_api_arg_type_valid(api_arg_type) => {
             (ca.clone(), aa.clone())
         }
-        &[ca @ FnArg::Typed(component_pat_type)]
-        if is_component_type_valid(component_pat_type) => {
+        &[ca @ FnArg::Typed(component_pat_type)] if is_component_type_valid(component_pat_type) => {
             let aa: FnArg = parse_quote! { _: #core_prefix :: SimulationApi<#lifetime> };
             (ca.clone(), aa)
         }
@@ -113,16 +125,22 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             let msg = "Process function should have one of following signatures: fn some_process(component: Rc<RefCell<Self>>) or fn some_process(component: Rc<RefCell<Self>>, simulation_api: SimulationApi)";
             return quote! {
                 compile_error!(#msg)
-            }.into();
+            }
+            .into();
         }
     };
 
-    let component_arg_name = extract_component_arg_name(&component_arg).expect("Component arg name should be obtainable");
+    let component_arg_name = extract_component_arg_name(&component_arg)
+        .expect("Component arg name should be obtainable");
 
-    let wait_list: Punctuated<Expr, Token![,]> = sensitivity_list.signals.into_iter().map(|sn| {
-        let res: Expr = parse_quote! { rc_cloned.borrow().#sn };
-        res
-    }).collect();
+    let wait_list: Punctuated<Expr, Token![,]> = sensitivity_list
+        .signals
+        .into_iter()
+        .map(|sn| {
+            let res: Expr = parse_quote! { rc_cloned.borrow().#sn };
+            res
+        })
+        .collect();
 
     let base_block = &function.block;
     let refined_block: Block = parse_quote! {
@@ -141,7 +159,7 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     let async_token = Token![async](Span::call_site());
 
     let generic_ext = if need_to_append_lt {
-        Some(GenericParam::Lifetime(LifetimeParam{
+        Some(GenericParam::Lifetime(LifetimeParam {
             attrs: vec![],
             lifetime,
             colon_token: None,
@@ -157,7 +175,13 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             asyncness: Some(async_token),
             inputs: [component_arg, api_arg].into_iter().collect(),
             generics: Generics {
-                params: function.sig.generics.params.into_iter().chain(generic_ext).collect(),
+                params: function
+                    .sig
+                    .generics
+                    .params
+                    .into_iter()
+                    .chain(generic_ext)
+                    .collect(),
                 ..function.sig.generics
             },
             ..function.sig

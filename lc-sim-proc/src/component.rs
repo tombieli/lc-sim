@@ -1,11 +1,11 @@
+use super::{generics_anonymisation, lc_sim_core_prefix};
 use proc_macro::TokenStream;
 use proc_macro2::Ident;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{quote, quote_spanned};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, Data, DeriveInput, Field, Meta, MetaList, Path, PathSegment, Token};
-use super::{generics_anonymisation, lc_sim_core_prefix};
+use syn::{Data, DeriveInput, Field, Meta, MetaList, Path, PathSegment, Token, parse_macro_input};
 
 #[derive(thiserror::Error, Debug)]
 enum Error {
@@ -15,9 +15,9 @@ enum Error {
     Other(String),
 }
 
-
 fn extract_symbols_from_meta_list(list: &MetaList) -> Result<Vec<Path>, Error> {
-    let punctuated: Punctuated<Path, Token![,]> = list.parse_args_with(Punctuated::parse_terminated)?;
+    let punctuated: Punctuated<Path, Token![,]> =
+        list.parse_args_with(Punctuated::parse_terminated)?;
     Ok(punctuated.into_iter().collect())
 }
 
@@ -40,7 +40,9 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
     let data = match input.data {
         Data::Struct(ref data) => data,
         _ => {
-            let msg = format!("{ty_name} is not a struct. Only structs are supported for automatic Component derivation.");
+            let msg = format!(
+                "{ty_name} is not a struct. Only structs are supported for automatic Component derivation."
+            );
             return TokenStream::from(quote! {
                 compile_error!(#msg)
             });
@@ -66,8 +68,16 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
     };
 
     let mut component_statements = TokenStream2::new();
-    for (no, f) in data.fields.iter().enumerate().filter(|(_, f)| component_test(f)) {
-        let f_name = f.ident.clone().unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+    for (no, f) in data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| component_test(f))
+    {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
         component_statements.extend(quote! {
             {
                 let sub = component.borrow().#f_name.clone();
@@ -84,7 +94,7 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
             new_segments.extend(proc.segments.clone().into_iter());
             Path {
                 leading_colon: None,
-                segments: new_segments
+                segments: new_segments,
             }
         } else {
             proc
@@ -95,8 +105,6 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
             );
         });
     }
-
-
 
     TokenStream::from(quote! {
         #[automatically_derived]

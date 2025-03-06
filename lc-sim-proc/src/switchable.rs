@@ -1,9 +1,9 @@
+use super::{generics_anonymisation, lc_sim_core_prefix};
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, TokenStream as TokenStream2};
 use quote::quote;
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, Data, DeriveInput, Field};
-use super::{generics_anonymisation, lc_sim_core_prefix};
+use syn::{Data, DeriveInput, Field, parse_macro_input};
 
 fn switchable_test(field: &Field) -> bool {
     for attr in field.attrs.iter() {
@@ -24,7 +24,9 @@ pub fn derive_switchable_impl(item: TokenStream) -> TokenStream {
     let data = match input.data {
         Data::Struct(ref data) => data,
         _ => {
-            let msg = format!("{ty_name} is not a struct. Only structs are supported for automatic Switchable derivation.");
+            let msg = format!(
+                "{ty_name} is not a struct. Only structs are supported for automatic Switchable derivation."
+            );
             return TokenStream::from(quote! {
                 compile_error!(#msg)
             });
@@ -32,8 +34,16 @@ pub fn derive_switchable_impl(item: TokenStream) -> TokenStream {
     };
 
     let mut statements = TokenStream2::new();
-    for (no, f) in data.fields.iter().enumerate().filter(|(_, f)| switchable_test(f)) {
-        let f_name = f.ident.clone().unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+    for (no, f) in data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| switchable_test(f))
+    {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
         statements.extend(quote! {
             self.#f_name.switch();
         });
@@ -47,7 +57,6 @@ pub fn derive_switchable_impl(item: TokenStream) -> TokenStream {
             }
         }
     };
-
 
     TokenStream::from(expanded)
 }

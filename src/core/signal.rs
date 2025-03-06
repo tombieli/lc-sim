@@ -13,7 +13,9 @@ impl SignalSubscribers {
         self.0.borrow_mut().push_back(state);
     }
 
-    pub fn wait_for_event_on_any(signal_subscribers: &[&SignalSubscribers]) -> impl Future<Output=()> + use<> {
+    pub fn wait_for_event_on_any(
+        signal_subscribers: &[&SignalSubscribers],
+    ) -> impl Future<Output = ()> + use<> {
         let future = WaitFuture::default();
         for s in signal_subscribers {
             s.add(future.state().clone());
@@ -87,7 +89,7 @@ where
         self.current()
     }
 
-    fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
+    fn wait_for_event(&self) -> impl Future<Output = ()> + use<T> {
         let future = WaitFuture::default();
 
         self.subscribers.add(future.state().clone());
@@ -109,7 +111,8 @@ where
     T: Clone + PartialEq,
 {
     fn switch(&self) {
-        self.changed.replace(*self.current_ref() != *self.next_ref());
+        self.changed
+            .replace(*self.current_ref() != *self.next_ref());
         self.current.replace(self.next());
 
         if self.changed() {
@@ -123,7 +126,6 @@ where
         }
     }
 }
-
 
 #[derive(Default)]
 pub struct Signal<T>
@@ -139,13 +141,15 @@ where
 {
     pub fn new(value: &T, changed: bool) -> Self {
         Self {
-            state: Rc::new(SignalState::new(value, changed))
+            state: Rc::new(SignalState::new(value, changed)),
         }
     }
 
     pub fn new_from_current_and_next(current: T, next: T, changed: bool) -> Self {
         Self {
-            state: Rc::new(SignalState::new_from_current_and_next(current, next, changed))
+            state: Rc::new(SignalState::new_from_current_and_next(
+                current, next, changed,
+            )),
         }
     }
 
@@ -173,10 +177,9 @@ where
         self.state.get()
     }
 
-    pub fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
+    pub fn wait_for_event(&self) -> impl Future<Output = ()> + use<T> {
         self.state.wait_for_event()
     }
-
 
     pub fn assign(&self, next: &T) {
         self.state.assign(next)
@@ -188,13 +191,13 @@ where
 
     pub fn as_input(&self) -> InputSignal<T> {
         InputSignal {
-            state: self.state.clone()
+            state: self.state.clone(),
         }
     }
 
     pub fn as_output(&self) -> OutputSignal<T> {
         OutputSignal {
-            state: self.state.clone()
+            state: self.state.clone(),
         }
     }
 }
@@ -243,7 +246,7 @@ where
         self.state.get()
     }
 
-    pub fn wait_for_event(&self) -> impl Future<Output=()> + use<T> {
+    pub fn wait_for_event(&self) -> impl Future<Output = ()> + use<T> {
         self.state.wait_for_event()
     }
 
@@ -285,7 +288,6 @@ where
         value.as_output()
     }
 }
-
 
 #[cfg(test)]
 mod tests {

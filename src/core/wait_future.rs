@@ -1,6 +1,6 @@
-use std::sync::{Arc, Mutex};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 #[derive(Default)]
@@ -33,7 +33,8 @@ impl Future for WaitFuture {
     type Output = ();
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut state = self.state
+        let mut state = self
+            .state
             .lock()
             .expect("Failed to retrieve WaitCallbackState when polling WaitFuture");
 

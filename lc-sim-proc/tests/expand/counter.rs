@@ -1,5 +1,7 @@
-use lc_sim::core::{Component, InputSignal, OutputSignal, Signal, Simulation, SimulationApi, Switchable};
-use lc_sim_proc::{process, Component, Switchable};
+use lc_sim::core::{
+    Component, InputSignal, OutputSignal, Signal, Simulation, SimulationApi, Switchable,
+};
+use lc_sim_proc::{Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -85,19 +87,22 @@ impl TestBench {
     }
 }
 
-
 #[async_std::test]
 async fn test() {
     let mut simulation = Simulation::<TestBench>::new();
 
-    simulation.run_simulation_for(Duration::from_micros(500)).await;
+    simulation
+        .run_simulation_for(Duration::from_micros(500))
+        .await;
 
     {
         let component = simulation.main_component_ref();
         assert_eq!(component.result.get(), 5);
     }
 
-    simulation.run_simulation_for(Duration::from_micros(1000)).await;
+    simulation
+        .run_simulation_for(Duration::from_micros(1000))
+        .await;
 
     {
         let component = simulation.main_component_ref();

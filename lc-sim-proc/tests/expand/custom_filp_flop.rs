@@ -1,5 +1,5 @@
 use lc_sim::core::{InputSignal, OutputSignal, Signal, Simulation, SimulationApi};
-use lc_sim_proc::{process, Component, Switchable};
+use lc_sim_proc::{Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,10 +14,12 @@ struct FlipFlop {
 }
 
 impl FlipFlop {
-    fn new(clk_i: InputSignal<bool>,
-           rst_i: InputSignal<bool>,
-           input_i: InputSignal<u8>,
-           state_o: OutputSignal<u8>) -> Self {
+    fn new(
+        clk_i: InputSignal<bool>,
+        rst_i: InputSignal<bool>,
+        input_i: InputSignal<u8>,
+        state_o: OutputSignal<u8>,
+    ) -> Self {
         Self {
             clk_i,
             rst_i,
@@ -61,7 +63,12 @@ impl Default for TestBench {
         let input = Signal::default();
         let output = Signal::default();
 
-        let flip_flop = FlipFlop::new(clk.as_input(), rst.as_input(), input.as_input(), output.as_output());
+        let flip_flop = FlipFlop::new(
+            clk.as_input(),
+            rst.as_input(),
+            input.as_input(),
+            output.as_output(),
+        );
 
         Self {
             clk,
@@ -84,7 +91,10 @@ impl TestBench {
         }
     }
 
-    async fn test_bench_process<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
+    async fn test_bench_process<'a>(
+        component: Rc<RefCell<Self>>,
+        simulation_api: SimulationApi<'a>,
+    ) {
         let half = Duration::from_micros(50);
         let eps = Duration::from_micros(1);
 
@@ -103,7 +113,6 @@ impl TestBench {
         component.borrow().rst.assign(&false);
     }
 }
-
 
 #[async_std::test]
 async fn test() {
