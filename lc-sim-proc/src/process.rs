@@ -110,14 +110,14 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         (Lifetime::new("'a", Span::call_site()), true)
     };
 
-    let (component_arg, api_arg) = match args.as_slice() {
-        &[
+    let (component_arg, api_arg) = match *args.as_slice() {
+        [
             ca @ FnArg::Typed(component_pat_type),
             aa @ FnArg::Typed(api_arg_type),
         ] if is_component_type_valid(component_pat_type) && is_api_arg_type_valid(api_arg_type) => {
             (ca.clone(), aa.clone())
         }
-        &[ca @ FnArg::Typed(component_pat_type)] if is_component_type_valid(component_pat_type) => {
+        [ca @ FnArg::Typed(component_pat_type)] if is_component_type_valid(component_pat_type) => {
             let aa: FnArg = parse_quote! { _: #core_prefix :: SimulationApi<#lifetime> };
             (ca.clone(), aa)
         }

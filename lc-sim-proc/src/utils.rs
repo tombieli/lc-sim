@@ -39,9 +39,9 @@ pub(crate) fn generics_anonymisation(generics: &Generics) -> Generics {
         .collect();
 
     Generics {
-        lt_token: generics.lt_token.clone(),
+        lt_token: generics.lt_token,
         params: anon_list,
-        gt_token: generics.gt_token.clone(),
+        gt_token: generics.gt_token,
         where_clause: None,
     }
 }
