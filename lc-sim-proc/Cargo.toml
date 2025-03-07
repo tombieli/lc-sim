@@ -26,7 +26,7 @@ path = "tests/expand/custom_filp_flop.rs"
 syn = { version = "2.0", features = ["full"] }
 quote = "1.0"
 proc-macro2 = "1.0.86"
-thiserror = "1.0.64"
+thiserror = "2.0.12"
 proc-macro-crate = "3.2.0"
 
 [dev-dependencies]
