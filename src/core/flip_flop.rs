@@ -46,9 +46,10 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
+    use crate::simulation_utils::ClockGenerator;
 
     #[derive(Switchable, Component)]
-    #[processes(clock, test_bench_process)]
+    #[processes(test_bench_process)]
     struct TestBench {
         #[signal]
         clk: Signal<bool>,
@@ -60,11 +61,14 @@ mod tests {
         output: Signal<String>,
         #[component]
         flip_flop: Rc<RefCell<FlipFlop<String>>>,
+        #[component]
+        clock_generator: Rc<RefCell<ClockGenerator<50>>>
     }
 
     impl Default for TestBench {
         fn default() -> Self {
             let clk = Signal::default();
+            let clk_output = clk.as_output();
             let rst = Signal::default();
             let input = Signal::default();
             let output = Signal::default();
@@ -82,21 +86,12 @@ mod tests {
                 input,
                 output,
                 flip_flop: Rc::new(RefCell::new(flip_flop)),
+                clock_generator: Rc::new(RefCell::new(ClockGenerator::new(clk_output)))
             }
         }
     }
 
     impl TestBench {
-        async fn clock<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
-            let half = Duration::from_micros(50);
-            loop {
-                simulation_api.wait(half).await;
-                component.borrow().clk.assign(&false);
-                simulation_api.wait(half).await;
-                component.borrow().clk.assign(&true);
-            }
-        }
-
         async fn test_bench_process<'a>(
             component: Rc<RefCell<Self>>,
             simulation_api: SimulationApi<'a>,
