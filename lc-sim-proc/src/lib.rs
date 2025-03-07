@@ -3,7 +3,6 @@ use crate::component::derive_component_impl;
 use crate::process::process_impl;
 use crate::switchable::derive_switchable_impl;
 use proc_macro::TokenStream;
-pub(crate) use utils::generics_anonymisation;
 pub(crate) use utils::lc_sim_core_prefix;
 
 mod component;

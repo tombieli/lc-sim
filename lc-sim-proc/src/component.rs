@@ -1,11 +1,14 @@
-use super::{generics_anonymisation, lc_sim_core_prefix};
+use super::lc_sim_core_prefix;
 use proc_macro::TokenStream;
-use proc_macro2::Ident;
 use proc_macro2::TokenStream as TokenStream2;
+use proc_macro2::{Ident, Span};
 use quote::{quote, quote_spanned};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, Field, Meta, MetaList, Path, PathSegment, Token, parse_macro_input};
+use syn::{
+    parse_macro_input, Data, DeriveInput, Field, GenericParam, Lifetime, LifetimeParam, Meta, MetaList,
+    Path, PathSegment, Token, TypeParamBound,
+};
 
 #[derive(thiserror::Error, Debug)]
 enum Error {
@@ -35,7 +38,22 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
     let input = parse_macro_input!(item as DeriveInput);
     let ty_name = &input.ident;
-    let generics = generics_anonymisation(&input.generics);
+    let component_lt = Lifetime::new("'__lc_component_lt", Span::call_site());
+    let (_, type_gen, where_c) = input.generics.split_for_impl();
+    let mut impl_gen = input.generics.clone();
+
+    for gen_ty in impl_gen.params.iter_mut() {
+        if let GenericParam::Type(t) = gen_ty {
+            t.bounds
+                .push(TypeParamBound::Lifetime(component_lt.clone()));
+        }
+    }
+
+    impl_gen
+        .params
+        .push(GenericParam::Lifetime(LifetimeParam::new(
+            component_lt.clone(),
+        )));
 
     let data = match input.data {
         Data::Struct(ref data) => data,
@@ -108,8 +126,8 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
 
     TokenStream::from(quote! {
         #[automatically_derived]
-        impl<'a> #prefix::Component<'a> for #ty_name #generics {
-            fn register_processes(component: std::rc::Rc<std::cell::RefCell<Self>>, simulation_api: #prefix::SimulationApi<'a>) {
+        impl #impl_gen #prefix::Component<#component_lt> for #ty_name #type_gen #where_c {
+            fn register_processes(component: std::rc::Rc<std::cell::RefCell<Self>>, simulation_api: #prefix::SimulationApi<#component_lt>) {
                 #processes_statements
                 #component_statements
             }
