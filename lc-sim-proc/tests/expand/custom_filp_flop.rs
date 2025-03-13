@@ -1,10 +1,11 @@
+use lc_sim::core::Builder;
 use lc_sim::core::{InputSignal, OutputSignal, Signal, Simulation, SimulationApi};
-use lc_sim_proc::{Component, Switchable, process};
+use lc_sim_proc::{Component, Switchable, process, Buildable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(flip_flop_process)]
 struct FlipFlop {
     clk_i: InputSignal<bool>,
@@ -14,20 +15,7 @@ struct FlipFlop {
 }
 
 impl FlipFlop {
-    fn new(
-        clk_i: InputSignal<bool>,
-        rst_i: InputSignal<bool>,
-        input_i: InputSignal<u8>,
-        state_o: OutputSignal<u8>,
-    ) -> Self {
-        Self {
-            clk_i,
-            rst_i,
-            input_i,
-            state_o,
-        }
-    }
-
+    
     #[process(clk_i, rst_i)]
     fn flip_flop_process(component: Rc<RefCell<Self>>) {
         let that = component.borrow();
@@ -41,7 +29,7 @@ impl FlipFlop {
     }
 }
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(clock, test_bench_process)]
 struct TestBench {
     #[signal]
@@ -52,32 +40,13 @@ struct TestBench {
     input: Signal<u8>,
     #[signal]
     output: Signal<u8>,
-    #[component]
+    #[component(
+        clk_i => clk,
+        rst_i => rst,
+        input_i => input,
+        state_o => output
+    )]
     flip_flop: Rc<RefCell<FlipFlop>>,
-}
-
-impl Default for TestBench {
-    fn default() -> Self {
-        let clk = Signal::default();
-        let rst = Signal::default();
-        let input = Signal::default();
-        let output = Signal::default();
-
-        let flip_flop = FlipFlop::new(
-            clk.as_input(),
-            rst.as_input(),
-            input.as_input(),
-            output.as_output(),
-        );
-
-        Self {
-            clk,
-            rst,
-            input,
-            output,
-            flip_flop: Rc::new(RefCell::new(flip_flop)),
-        }
-    }
 }
 
 impl TestBench {

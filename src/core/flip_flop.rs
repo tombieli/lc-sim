@@ -1,9 +1,9 @@
 use crate::core::{InputSignal, OutputSignal};
-use lc_sim_proc::{Component, Switchable, process};
+use lc_sim_proc::{process, Buildable, Component, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(flip_flop_process)]
 pub struct FlipFlop<T: Default + Clone + PartialEq> {
     clk_i: InputSignal<bool>,
@@ -38,17 +38,19 @@ impl<T: Default + Clone + PartialEq> FlipFlop<T> {
     }
 }
 
+
+
 #[cfg(test)]
 mod tests {
     use crate::core::flip_flop::FlipFlop;
-    use crate::core::{Signal, Simulation, SimulationApi};
-    use lc_sim_proc::{Component, Switchable};
+    use crate::core::{Builder, FlipFlopBuilder, Signal, Simulation, SimulationApi};
+    use crate::simulation_utils::{ClockGenerator, ClockGeneratorBuilder};
+    use lc_sim_proc::{Buildable, Component, Switchable};
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
-    use crate::simulation_utils::ClockGenerator;
 
-    #[derive(Switchable, Component)]
+    #[derive(Switchable, Component, Buildable)]
     #[processes(test_bench_process)]
     struct TestBench {
         #[signal]
@@ -59,37 +61,19 @@ mod tests {
         input: Signal<String>,
         #[signal]
         output: Signal<String>,
-        #[component]
+        #[component(
+            clk_i => clk,
+            rst_i => rst,
+            input_i => input,
+            state_o => output
+        )]
         flip_flop: Rc<RefCell<FlipFlop<String>>>,
-        #[component]
-        clock_generator: Rc<RefCell<ClockGenerator<50>>>
+        #[component(
+            clk => clk
+        )]
+        clock_generator: Rc<RefCell<ClockGenerator<50>>>,
     }
-
-    impl Default for TestBench {
-        fn default() -> Self {
-            let clk = Signal::default();
-            let clk_output = clk.as_output();
-            let rst = Signal::default();
-            let input = Signal::default();
-            let output = Signal::default();
-
-            let flip_flop = FlipFlop::new(
-                clk.as_input(),
-                rst.as_input(),
-                input.as_input(),
-                output.as_output(),
-            );
-
-            Self {
-                clk,
-                rst,
-                input,
-                output,
-                flip_flop: Rc::new(RefCell::new(flip_flop)),
-                clock_generator: Rc::new(RefCell::new(ClockGenerator::new(clk_output)))
-            }
-        }
-    }
+    
 
     impl TestBench {
         async fn test_bench_process<'a>(

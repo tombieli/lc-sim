@@ -1,6 +1,7 @@
-use proc_macro_crate::{FoundCrate, crate_name};
 use proc_macro2::{Ident, Span};
-use syn::{Path, PathSegment};
+use proc_macro_crate::{crate_name, FoundCrate};
+use syn::punctuated::Punctuated;
+use syn::{AngleBracketedGenericArguments, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
 
 pub(crate) fn lc_sim_prefix_with_custom_segments(
     segments: impl IntoIterator<Item = PathSegment>,
@@ -30,4 +31,33 @@ pub(crate) fn lc_sim_core_prefix() -> Path {
 
 pub(crate) fn lc_sim_prefix() -> Path {
     lc_sim_prefix_with_custom_segments([])
+}
+
+pub(crate) fn create_phantom_data_type(generic_arguments: impl IntoIterator<Item = Type>) -> Type {
+    let type_tuple = Type::Tuple(TypeTuple{
+        paren_token: Default::default(),
+        elems: Punctuated::from_iter(generic_arguments),
+    });
+    
+    let segments = [
+        PathSegment::from(Ident::new("std", Span::call_site())),
+        PathSegment::from(Ident::new("marker", Span::call_site())),
+        PathSegment {
+            ident: Ident::new("PhantomData", Span::call_site()),
+            arguments: PathArguments::AngleBracketed(AngleBracketedGenericArguments {
+                colon2_token: None,
+                lt_token: Default::default(),
+                args: Punctuated::from_iter([GenericArgument::Type(type_tuple)]),
+                gt_token: Default::default(),
+            }),
+        },
+    ];
+
+    Type::Path(TypePath {
+        qself: None,
+        path: Path {
+            leading_colon: None,
+            segments: Punctuated::from_iter(segments),
+        },
+    })
 }

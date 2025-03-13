@@ -1,10 +1,10 @@
 use crate::core::{OutputSignal, SimulationApi};
-use lc_sim_proc::{Component, Switchable};
+use lc_sim_proc::{Buildable, Component, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(generate_clock)]
 pub struct ClockGenerator<const HALF_US: u64> {
     clk: OutputSignal<bool>,

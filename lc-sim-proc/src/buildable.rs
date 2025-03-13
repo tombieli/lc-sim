@@ -1,0 +1,433 @@
+use crate::utils::{create_phantom_data_type, lc_sim_core_prefix};
+use proc_macro::TokenStream;
+use proc_macro2::TokenStream as TokenStream2;
+use proc_macro2::{Ident, Span};
+use quote::{ToTokens, quote, quote_spanned};
+use syn::parse::{Parse, ParseStream};
+use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
+use syn::{
+    Data, DeriveInput, Field, FieldMutability, Fields, FieldsNamed, GenericArgument, GenericParam,
+    ItemStruct, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility,
+    parse_macro_input,
+};
+
+fn component_test(field: &Field) -> bool {
+    for attr in field.attrs.iter() {
+        if attr.path().is_ident("component") {
+            return true;
+        }
+    }
+    false
+}
+
+fn extract_from_type<T>(
+    ty: &Type,
+    ty_name: &'static str,
+    extract_from_generic: impl FnOnce(&PathArguments) -> Option<T>,
+) -> Option<T> {
+    if let Type::Path(TypePath {
+        qself: None::<QSelf>,
+        path,
+    }) = ty
+    {
+        let element = path.segments.iter().find(|ps| ps.ident == ty_name);
+        if let Some(PathSegment { arguments, .. }) = element {
+            return extract_from_generic(arguments);
+        }
+    }
+    None
+}
+
+fn extract_from_generics<T>(
+    path_arguments: &PathArguments,
+    extract_from_type: impl Fn(&Type) -> Option<T>,
+) -> Option<T> {
+    if let PathArguments::AngleBracketed(rc_gen) = path_arguments {
+        rc_gen
+            .args
+            .iter()
+            .filter_map(|ga| {
+                if let GenericArgument::Type(ty) = ga {
+                    extract_from_type(ty)
+                } else {
+                    None
+                }
+            })
+            .next()
+    } else {
+        None
+    }
+}
+
+#[allow(unused)]
+struct SignalBind(Ident, Token![=>], Ident);
+
+impl Parse for SignalBind {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let left = input.parse()?;
+        let arrow = input.parse()?;
+        let right = input.parse()?;
+
+        Ok(Self(left, arrow, right))
+    }
+}
+
+struct BindingInfo(Punctuated<SignalBind, Token![,]>);
+
+impl Parse for BindingInfo {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let binding_info = input.call(Punctuated::<_, _>::parse_separated_nonempty)?;
+
+        Ok(Self(binding_info))
+    }
+}
+
+#[derive(thiserror::Error, Debug)]
+enum ExtractComponentInfoError {
+    #[error("Bad component type, should be Rc<RefCell<...>>, but was: {0}")]
+    BadType(String),
+    #[error("Syntax error: {0}")]
+    SynError(#[from] syn::Error),
+    #[error("No \"#[component(...)\" attribute")]
+    NoComponentAttribute,
+}
+
+fn extract_component_info(
+    field: &Field,
+) -> Result<(TypePath, BindingInfo), ExtractComponentInfoError> {
+    let component_attr = field
+        .attrs
+        .iter()
+        .find(|attr| attr.path().is_ident("component"))
+        .ok_or(ExtractComponentInfoError::NoComponentAttribute)?;
+
+    let binding_info = component_attr.parse_args::<BindingInfo>()?;
+
+    let type_opt = extract_from_type(&field.ty, "Rc", |rc_path| {
+        extract_from_generics(rc_path, |rc_sub| {
+            extract_from_type(rc_sub, "RefCell", |refcell_path| {
+                extract_from_generics(refcell_path, |refcell_sub| {
+                    if let Type::Path(type_path) = refcell_sub {
+                        Some(type_path.clone())
+                    } else {
+                        None
+                    }
+                })
+            })
+        })
+    });
+
+    let ty = type_opt.ok_or_else(|| {
+        ExtractComponentInfoError::BadType(format!("{}", field.ty.clone().into_token_stream()))
+    })?;
+
+    Ok((ty, binding_info))
+}
+
+fn component_build_expression(
+    component_name: &Ident,
+    ty: &TypePath,
+    binding_info: &BindingInfo,
+) -> TokenStream2 {
+    let builder_name = Ident::new(
+        &format!("{}Builder", ty.path.segments.last().unwrap().ident),
+        Span::call_site(),
+    );
+
+    let mut bindings = TokenStream2::new();
+
+    for binding in binding_info.0.iter() {
+        let left = &binding.0;
+        let right = &binding.2;
+
+        bindings.extend(quote! {
+            #left: (& #right).into(),
+        });
+    }
+
+    quote! {
+        let #component_name = Rc::new(RefCell::new( #builder_name {
+            #bindings
+            _phantom: Default::default(),
+        }.build()));
+    }
+}
+
+fn signal_test(field: &Field) -> bool {
+    for attr in field.attrs.iter() {
+        if attr.path().is_ident("signal") {
+            return true;
+        }
+    }
+    false
+}
+
+fn input_test(field: &Field) -> bool {
+    if let Type::Path(path) = &field.ty {
+        if let Some(last_segment) = path.path.segments.last() {
+            return last_segment.ident == "InputSignal";
+        }
+    }
+    false
+}
+
+fn output_test(field: &Field) -> bool {
+    if let Type::Path(path) = &field.ty {
+        if let Some(last_segment) = path.path.segments.last() {
+            return last_segment.ident == "OutputSignal";
+        }
+    }
+    false
+}
+
+pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
+    let prefix = lc_sim_core_prefix();
+    let input = parse_macro_input!(item as DeriveInput);
+    let ty_name = &input.ident;
+
+    let data = match input.data {
+        Data::Struct(ref data) => data,
+        _ => {
+            let msg = format!(
+                "{ty_name} is not a struct. Only structs are supported for automatic Buildable derivation."
+            );
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    };
+
+    let inputs = data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| input_test(f))
+        .collect::<Vec<_>>();
+
+    let mut fields_rebind = TokenStream2::new();
+
+    let outputs = data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| output_test(f))
+        .collect::<Vec<_>>();
+
+    let inputs_and_outputs = [&inputs[..], &outputs[..]].concat();
+
+    for (no, f) in inputs_and_outputs.iter() {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+        fields_rebind.extend(quote! {
+            let #f_name = self.#f_name;
+        })
+    }
+
+    let signals = data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| signal_test(f))
+        .collect::<Vec<_>>();
+
+    let mut signal_creation_statements = TokenStream2::new();
+
+    for (no, f) in &signals {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+
+        let ty = &f.ty;
+
+        signal_creation_statements.extend(quote! {
+            let #f_name: #ty =  Default::default();
+        });
+    }
+
+    let components = data
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| component_test(f))
+        .collect::<Vec<_>>();
+
+    let mut components_bindings = vec![];
+
+    for (no, f) in components {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+
+        let (ty, binding_info) = match extract_component_info(f) {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = format!("Cannot process field \"{f_name}\" due to error: {e}");
+                let span = if let ExtractComponentInfoError::SynError(se) = &e {
+                    se.span()
+                } else {
+                    f.span()
+                };
+
+                return TokenStream::from(quote_spanned! { span =>
+                    compile_error!(#msg)
+                });
+            }
+        };
+
+        components_bindings.push((no, f, ty, binding_info));
+    }
+
+    let mut component_creation_statements = TokenStream2::new();
+
+    for (no, f, ty, binding_info) in &components_bindings {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+
+        component_creation_statements.extend(component_build_expression(&f_name, ty, binding_info));
+    }
+
+    let builder_name = Ident::new(&format!("{}Builder", ty_name), Span::call_site());
+
+    let mut builder_fields: Vec<_> = inputs_and_outputs
+        .iter()
+        .map(|(_, f)| Field {
+            vis: Visibility::Public(Default::default()),
+            ..Field::clone(f)
+        })
+        .collect();
+
+    let (impl_gen, type_gen, where_c) = input.generics.split_for_impl();
+
+    builder_fields.push(Field {
+        attrs: vec![],
+        vis: Visibility::Public(Default::default()),
+        mutability: FieldMutability::None,
+        ident: Ident::new("_phantom", Span::call_site()).into(),
+        colon_token: None,
+        ty: create_phantom_data_type(input.generics.params.iter().filter_map(|g| {
+            match g {
+                GenericParam::Type(t) => Type::Path(TypePath {
+                    qself: None,
+                    path: t.ident.clone().into(),
+                })
+                .into(),
+                _ => None,
+            }
+        })),
+    });
+
+    let fields_def = match data.fields {
+        Fields::Named(_) => Fields::Named(FieldsNamed {
+            brace_token: Default::default(),
+            named: Punctuated::from_iter(builder_fields.iter().map(Field::clone)),
+        }),
+        // Fields::Unnamed(_) => Fields::Unnamed(FieldsUnnamed{
+        //     paren_token: Default::default(),
+        //     unnamed: Punctuated::from_iter(builder_fields.drain(..)),
+        // }),
+        // Fields::Unit => Fields::Unit
+        _ => {
+            let msg = format!(
+                "{ty_name} is not a struct with named fields. Only structs with named fields are supported for automatic Buildable derivation."
+            );
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    };
+
+    let builder_struct = ItemStruct {
+        attrs: vec![],
+        vis: Visibility::Public(Default::default()),
+        struct_token: Default::default(),
+        ident: builder_name.clone(),
+        generics: input.generics.clone(),
+        fields: fields_def,
+        semi_token: None,
+    };
+
+    let mut fields_assigment = TokenStream2::new();
+
+    for (no, signal) in &signals {
+        let s_name = signal
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), signal.ty.span()));
+
+        fields_assigment.extend(quote! {
+           #s_name,
+        });
+    }
+
+    for field in builder_fields {
+        if let Some(ident) = field.ident {
+            if ident == "_phantom" {
+                continue;
+            }
+            fields_assigment.extend(quote! {
+                #ident,
+            })
+        } else {
+            let msg = "Cannot obtain name of field!";
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    }
+
+    for (no, field, _, _) in components_bindings {
+        let f_name = field
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), field.ty.span()));
+        fields_assigment.extend(quote! {
+                #f_name,
+        })
+    }
+
+    let default_impl = if inputs_and_outputs.is_empty() {
+        quote! {
+            #[automatically_derived]
+            impl #impl_gen Default for #ty_name #type_gen #where_c {
+                fn default() -> Self {
+                    #builder_name { _phantom: Default::default() }. build()
+                }
+            }
+        }
+    } else {
+        quote! {}
+    };
+
+    let builder_definition = quote! {
+        #builder_struct
+
+        #[automatically_derived]
+        impl #impl_gen #prefix::Builder< #ty_name #type_gen > for #builder_name #type_gen #where_c {
+            fn build(self) -> #ty_name #type_gen {
+                #fields_rebind
+                #signal_creation_statements
+                #component_creation_statements
+
+                #ty_name {
+                    #fields_assigment
+                }
+            }
+        }
+
+        #[automatically_derived]
+        impl #impl_gen #prefix::Buildable for #ty_name #type_gen #where_c {
+            type ComponentBuilder = #builder_name #type_gen;
+        }
+
+        #default_impl
+    };
+
+    builder_definition.into()
+}

@@ -5,8 +5,10 @@ mod switchable;
 mod wait_future;
 mod yield_future;
 mod flip_flop;
+mod buildable;
 
 pub use component::*;
+pub use buildable::*;
 pub use signal::*;
 pub use simulation::*;
 pub use switchable::*;

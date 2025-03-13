@@ -1,12 +1,13 @@
+use lc_sim::core::Builder;
 use lc_sim::core::{
     InputSignal, OutputSignal, Signal, Simulation, SimulationApi,
 };
-use lc_sim_proc::{Component, Switchable, process};
+use lc_sim_proc::{Component, Switchable, process, Buildable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(counter_process, send_output)]
 struct Counter {
     clk_i: InputSignal<bool>,
@@ -16,14 +17,6 @@ struct Counter {
 }
 
 impl Counter {
-    pub fn new(clk_i: InputSignal<bool>, out_o: OutputSignal<u8>) -> Self {
-        Self {
-            clk_i,
-            state: Default::default(),
-            out_o,
-        }
-    }
-
     #[process(clk_i)]
     fn counter_process<'b>(component: Rc<RefCell<Self>>) {
         let component = component.clone();
@@ -46,29 +39,18 @@ impl Counter {
     }
 }
 
-#[derive(Switchable, Component)]
+#[derive(Switchable, Component, Buildable)]
 #[processes(clock)]
 struct TestBench {
     #[signal]
     clk: Signal<bool>,
-    #[component]
+    #[component(
+        clk_i => clk,
+        out_o => result
+    )]
     counter: Rc<RefCell<Counter>>,
     #[signal]
     result: Signal<u8>,
-}
-
-impl Default for TestBench {
-    fn default() -> Self {
-        let clk = Signal::<bool>::default();
-        let result = Signal::<u8>::default();
-        let counter = Counter::new(clk.as_input(), result.as_output());
-
-        Self {
-            clk,
-            counter: Rc::new(RefCell::new(counter)),
-            result,
-        }
-    }
 }
 
 impl TestBench {
