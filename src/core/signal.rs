@@ -291,6 +291,31 @@ where
     }
 }
 
+pub trait ClockExtensions {
+    fn rising_edge(&self) -> bool;
+    fn falling_edge(&self) -> bool;
+}
+
+impl ClockExtensions for Signal<bool> {
+    fn rising_edge(&self) -> bool {
+        self.changed() && self.get() == true
+    }
+
+    fn falling_edge(&self) -> bool {
+        self.changed() && self.get() == false
+    }
+}
+
+impl ClockExtensions for InputSignal<bool> {
+    fn rising_edge(&self) -> bool {
+        self.changed() && self.get() == true
+    }
+
+    fn falling_edge(&self) -> bool {
+        self.changed() && self.get() == false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::core::{Signal, Switchable};
