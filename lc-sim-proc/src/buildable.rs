@@ -7,9 +7,9 @@ use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{
-    Data, DeriveInput, Field, FieldMutability, Fields, FieldsNamed, GenericArgument, GenericParam,
-    ItemStruct, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility,
-    parse_macro_input,
+    Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
+    GenericParam, ItemStruct, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility,
+    parse_macro_input, parse_quote,
 };
 
 fn component_test(field: &Field) -> bool {
@@ -198,23 +198,24 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     };
 
-    let inputs = data
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| input_test(f))
-        .collect::<Vec<_>>();
+    let mut inputs_and_outputs = vec![];
+    let mut signals = vec![];
+    let mut components = vec![];
+    let mut others = vec![];
+
+    for (no, field) in data.fields.iter().enumerate() {
+        if input_test(field) || output_test(field) {
+            inputs_and_outputs.push((no, field));
+        } else if signal_test(field) {
+            signals.push((no, field));
+        } else if component_test(field) {
+            components.push((no, field));
+        } else {
+            others.push((no, field));
+        }
+    }
 
     let mut fields_rebind = TokenStream2::new();
-
-    let outputs = data
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| output_test(f))
-        .collect::<Vec<_>>();
-
-    let inputs_and_outputs = [&inputs[..], &outputs[..]].concat();
 
     for (no, f) in inputs_and_outputs.iter() {
         let f_name = f
@@ -225,13 +226,6 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             let #f_name = self.#f_name;
         })
     }
-
-    let signals = data
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| signal_test(f))
-        .collect::<Vec<_>>();
 
     let mut signal_creation_statements = TokenStream2::new();
 
@@ -247,13 +241,6 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             let #f_name: #ty =  Default::default();
         });
     }
-
-    let components = data
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| component_test(f))
-        .collect::<Vec<_>>();
 
     let mut components_bindings = vec![];
 
@@ -364,6 +351,35 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         fields_assigment.extend(quote! {
            #s_name,
         });
+    }
+
+    for (no, other) in &others {
+        let f_name = other
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), other.ty.span()));
+
+        let init_expr_res = other
+            .attrs
+            .iter()
+            .find(|attr| attr.path().is_ident("init"))
+            .map_or_else(
+                || Ok(parse_quote!(Default::default())),
+                |attr| attr.parse_args::<Expr>(),
+            );
+        match init_expr_res {
+            Ok(init_expr) => fields_assigment.extend(quote! {
+               #f_name: { #init_expr },
+            }),
+            Err(e) => {
+                let msg = format!(
+                    "{e}"
+                );
+                return TokenStream::from(quote_spanned! { e.span() =>
+                    compile_error!(#msg)
+                })
+            }
+        }
     }
 
     for field in builder_fields {
