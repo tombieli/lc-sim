@@ -1,0 +1,142 @@
+use crate::core::{ClockExtensions, InputSignal, OutputSignal};
+use lc_sim_proc::{process, Buildable, Component, Switchable};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[derive(Switchable, Component, Buildable)]
+#[processes(memory_process)]
+pub struct Memory<
+    const S: usize,
+    A: Into<usize> + Default + PartialEq + Clone,
+    D: Default + PartialEq + Clone,
+> {
+    clk_i: InputSignal<bool>,
+    rst_i: InputSignal<bool>,
+    adr_i: InputSignal<A>,
+    data_i: InputSignal<D>,
+    write_enable_i: InputSignal<bool>,
+    #[init(
+        std::array::from_fn(|_| Default::default())
+    )]
+    content: [D; S],
+    data_o: OutputSignal<D>,
+}
+
+impl<const S: usize, A: Into<usize> + Default + PartialEq + Clone, D: Default + PartialEq + Clone>
+    Memory<S, A, D>
+{
+    #[process(clk_i, rst_i)]
+    fn memory_process(component: Rc<RefCell<Self>>) {
+        if component.borrow().rst_i.get() {
+            component.borrow().data_o.assign(&D::default());
+        } else if component.borrow().clk_i.rising_edge() {
+            let adr = component.borrow().adr_i.get().into();
+
+            if adr >= S {
+                //Quite bad, show warning in the future
+                component.borrow().data_o.assign(&D::default());
+                return;
+            }
+
+            if component.borrow().write_enable_i.get() {
+                let mut component = component.borrow_mut();
+                let data = component.data_i.get();
+                component.content[adr] = data;
+            }
+
+            let data = &component.borrow().content[adr];
+            component.borrow().data_o.assign(data);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::buildable::Builder;
+    use crate::core::{Signal, Simulation, SimulationApi};
+    use crate::simulation_utils::*;
+    use lc_sim_proc::{Buildable, Component, Switchable};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    #[derive(Switchable, Component, Buildable)]
+    #[processes(test_bench_process)]
+    struct TestBench {
+        #[signal]
+        clk: Signal<bool>,
+        #[signal]
+        rst: Signal<bool>,
+        #[signal]
+        adr: Signal<u8>,
+        #[signal]
+        write_enable: Signal<bool>,
+        #[signal]
+        input: Signal<String>,
+        #[signal]
+        output: Signal<String>,
+        #[component(
+            clk_i => clk,
+            rst_i => rst,
+            adr_i => adr,
+            data_i => input,
+            write_enable_i => write_enable,
+            data_o => output
+        )]
+        memory: Rc<RefCell<Memory<5, u8, String>>>,
+        #[component(
+            clk => clk
+        )]
+        clock_generator: Rc<RefCell<ClockGenerator<50>>>,
+    }
+
+    impl TestBench {
+        async fn test_bench_process<'a>(
+            component: Rc<RefCell<Self>>,
+            simulation_api: SimulationApi<'a>,
+        ) {
+            let half = Duration::from_micros(50);
+            let eps = Duration::from_micros(1);
+
+            simulation_api.wait(eps).await;
+
+            for i in 0u8..5u8 {
+                {
+                    let component = component.borrow();
+                    component.input.assign(&format!("Test{i}"));
+                    component.write_enable.assign(&true);
+                    component.adr.assign(&i);
+                }
+                simulation_api.wait(2 * half).await;
+            }
+
+            {
+                let component = component.borrow();
+                component.write_enable.assign(&false);
+                component.adr.assign(&3);
+            }
+
+        }
+    }
+
+    #[async_std::test]
+    async fn test() {
+        let half = Duration::from_micros(50);
+        let eps = Duration::from_micros(1);
+
+        let mut sim = Simulation::<TestBench>::new();
+        
+        sim.run_simulation_for(2 * half + eps).await;
+
+        assert_eq!(sim.main_component_ref().output.get(), "Test0".to_owned());
+
+        sim.run_simulation_for(4 * 2 * half).await;
+
+        assert_eq!(sim.main_component_ref().output.get(), "Test4".to_owned());
+
+        sim.run_simulation_for(2 * half).await;
+
+        assert_eq!(sim.main_component_ref().output.get(), "Test3".to_owned());
+    }
+}
