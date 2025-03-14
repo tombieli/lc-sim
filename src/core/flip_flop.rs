@@ -13,20 +13,6 @@ pub struct FlipFlop<T: Default + Clone + PartialEq> {
 }
 
 impl<T: Default + Clone + PartialEq> FlipFlop<T> {
-    pub fn new(
-        clk_i: InputSignal<bool>,
-        rst_i: InputSignal<bool>,
-        input_i: InputSignal<T>,
-        state_o: OutputSignal<T>,
-    ) -> Self {
-        Self {
-            clk_i,
-            rst_i,
-            input_i,
-            state_o,
-        }
-    }
-
     #[process(clk_i, rst_i)]
     fn flip_flop_process(component: Rc<RefCell<Self>>) {
         let comp = component.borrow();
