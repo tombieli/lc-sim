@@ -1,6 +1,5 @@
-use lc_sim::core::Builder;
-use lc_sim::core::{InputSignal, OutputSignal, Signal, Simulation, SimulationApi};
-use lc_sim_proc::{Component, Switchable, process, Buildable};
+use lc_sim::core::*;
+use lc_sim_proc::{Buildable, Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,7 +14,6 @@ struct FlipFlop {
 }
 
 impl FlipFlop {
-    
     #[process(clk_i, rst_i)]
     fn flip_flop_process(component: Rc<RefCell<Self>>) {
         let that = component.borrow();

@@ -262,7 +262,7 @@ impl Wake for TaskWaker {
 
 #[cfg(test)]
 mod tests {
-    use crate::core::{Signal, Simulation, SimulationApi};
+    use crate::core::{ReadableSignal, Signal, Simulation, SimulationApi, WritableSignal};
     use lc_sim_proc::{Component, Switchable};
     use std::cell::RefCell;
     use std::rc::Rc;

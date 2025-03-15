@@ -1,5 +1,5 @@
-use crate::core::{ClockExtensions, InputSignal, OutputSignal};
-use lc_sim_proc::{process, Buildable, Component, Switchable};
+use crate::core::{ClockExtensions, InputSignal, OutputSignal, ReadableSignal, WritableSignal};
+use lc_sim_proc::{Buildable, Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -116,7 +116,6 @@ mod tests {
                 component.write_enable.assign(&false);
                 component.adr.assign(&3);
             }
-
         }
     }
 
@@ -126,7 +125,7 @@ mod tests {
         let eps = Duration::from_micros(1);
 
         let mut sim = Simulation::<TestBench>::new();
-        
+
         sim.run_simulation_for(2 * half + eps).await;
 
         assert_eq!(sim.main_component_ref().output.get(), "Test0".to_owned());

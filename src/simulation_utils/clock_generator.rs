@@ -1,4 +1,4 @@
-use crate::core::{OutputSignal, SimulationApi};
+use crate::core::{OutputSignal, SimulationApi, WritableSignal};
 use lc_sim_proc::{Buildable, Component, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
