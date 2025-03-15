@@ -3,14 +3,17 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
 use quote::{ToTokens, quote, quote_spanned};
-use syn::parse::{Parse, ParseStream};
-use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
 use syn::{
     Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
     GenericParam, ItemStruct, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility,
     parse_macro_input, parse_quote,
 };
+use syn::{bracketed, spanned::Spanned};
+use syn::{
+    parse::{Parse, ParseStream},
+    token::Bracket,
+};
+use syn::{punctuated::Punctuated, token};
 
 fn component_test(field: &Field) -> bool {
     for attr in field.attrs.iter() {
@@ -61,7 +64,55 @@ fn extract_from_generics<T>(
 }
 
 #[allow(unused)]
-struct SignalBind(Ident, Token![=>], Ident);
+enum SignalBindExpr {
+    Single(Ident),
+    Array {
+        bracket_token: Bracket,
+        elems: Punctuated<Ident, Token![,]>,
+    },
+}
+
+impl Parse for SignalBindExpr {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        if input.peek(token::Bracket) {
+            let content;
+            Ok(Self::Array {
+                bracket_token: bracketed!(content in input),
+                elems: content.parse_terminated(Ident::parse, Token![,])?,
+            })
+        } else {
+            Ok(Self::Single(input.parse()?))
+        }
+    }
+}
+
+impl SignalBindExpr {
+    fn implement_bind(&self) -> TokenStream2 {
+        let mut tokens = TokenStream2::new();
+        match self {
+            SignalBindExpr::Single(ident) => tokens.extend(quote! { (& #ident).into() }),
+            SignalBindExpr::Array {
+                bracket_token: _,
+                elems,
+            } => {
+                let mut sub_binds = TokenStream2::new();
+                for el in elems {
+                    sub_binds.extend(quote! { (& #el).into(), })
+                }
+
+                tokens.extend(quote! {
+                    [
+                        #sub_binds
+                    ]
+                });
+            }
+        }
+        tokens
+    }
+}
+
+#[allow(unused)]
+struct SignalBind(Ident, Token![=>], SignalBindExpr);
 
 impl Parse for SignalBind {
     fn parse(input: ParseStream) -> syn::Result<Self> {
@@ -139,10 +190,10 @@ fn component_build_expression(
 
     for binding in binding_info.0.iter() {
         let left = &binding.0;
-        let right = &binding.2;
+        let bind_impl = binding.2.implement_bind();
 
         bindings.extend(quote! {
-            #left: (& #right).into(),
+            #left: #bind_impl,
         });
     }
 
@@ -169,6 +220,12 @@ fn input_test(field: &Field) -> bool {
             return last_segment.ident == "InputSignal";
         }
     }
+
+    for attr in field.attrs.iter() {
+        if attr.path().is_ident("input") {
+            return true;
+        }
+    }
     false
 }
 
@@ -176,6 +233,12 @@ fn output_test(field: &Field) -> bool {
     if let Type::Path(path) = &field.ty {
         if let Some(last_segment) = path.path.segments.last() {
             return last_segment.ident == "OutputSignal";
+        }
+    }
+
+    for attr in field.attrs.iter() {
+        if attr.path().is_ident("output") {
+            return true;
         }
     }
     false
@@ -313,7 +376,10 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
     let fields_def = match data.fields {
         Fields::Named(_) => Fields::Named(FieldsNamed {
             brace_token: Default::default(),
-            named: Punctuated::from_iter(builder_fields.iter().map(Field::clone)),
+            named: Punctuated::from_iter(builder_fields.iter().map(|orig| Field {
+                attrs: vec![],
+                ..orig.clone()
+            })),
         }),
         // Fields::Unnamed(_) => Fields::Unnamed(FieldsUnnamed{
         //     paren_token: Default::default(),
@@ -372,12 +438,10 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
                #f_name: { #init_expr },
             }),
             Err(e) => {
-                let msg = format!(
-                    "{e}"
-                );
+                let msg = format!("{e}");
                 return TokenStream::from(quote_spanned! { e.span() =>
                     compile_error!(#msg)
-                })
+                });
             }
         }
     }
