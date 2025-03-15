@@ -1,4 +1,4 @@
-use crate::core::{ClockExtensions, InputSignal, OutputSignal, ReadableSignal, WritableSignal};
+use crate::core::*;
 use lc_sim_proc::{Buildable, Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -52,9 +52,8 @@ impl<const S: usize, A: Into<usize> + Default + PartialEq + Clone, D: Default + 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::core::buildable::Builder;
-    use crate::core::{Signal, Simulation, SimulationApi};
+    use crate::componets::*;
+    use crate::core::*;
     use crate::simulation_utils::*;
     use lc_sim_proc::{Buildable, Component, Switchable};
     use std::cell::RefCell;

@@ -1,4 +1,4 @@
-use crate::core::{InputSignal, OutputSignal, ReadableSignal, WritableSignal};
+use crate::core::*;
 use lc_sim_proc::{Buildable, Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,10 +26,8 @@ impl<T: Default + Clone + PartialEq> FlipFlop<T> {
 
 #[cfg(test)]
 mod tests {
-    use crate::core::flip_flop::FlipFlop;
-    use crate::core::{
-        Builder, FlipFlopBuilder, ReadableSignal, Signal, Simulation, SimulationApi, WritableSignal,
-    };
+    use crate::componets::*;
+    use crate::core::*;
     use crate::simulation_utils::{ClockGenerator, ClockGeneratorBuilder};
     use lc_sim_proc::{Buildable, Component, Switchable};
     use std::cell::RefCell;
