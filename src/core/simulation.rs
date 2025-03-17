@@ -23,8 +23,8 @@ pub struct Simulation<'a, C: Component<'a> + Default + 'a> {
     id_provider: Rc<AtomicUsize>,
 }
 
-impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
-    pub fn new() -> Self {
+impl<'a, C: Component<'a> + Default + 'a> Default for Simulation<'a, C> {
+    fn default() -> Self {
         let (wake_sender, ready_queue) = channel();
         let (wait_sender, wait_queue) = channel();
 
@@ -41,6 +41,12 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
         };
         ret.init();
         ret
+    }
+}
+
+impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
+    pub fn new() -> Self {
+        Default::default()
     }
 
     pub fn init(&self) {
@@ -118,7 +124,7 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
                     idle = false;
                 }
 
-                self.main_component.borrow_mut().switch();
+                self.main_component.borrow().switch();
 
                 for (tp, state) in self.wait_queue.try_iter() {
                     let mut time_points = self.time_points.borrow_mut();
