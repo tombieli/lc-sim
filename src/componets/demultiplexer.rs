@@ -1,0 +1,130 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use lc_sim_proc::{process, Buildable, Component, Switchable};
+use crate::core::{InputSignal, OutputSignal, ReadableSignal, WritableSignal};
+
+#[derive(Switchable, Component, Buildable)]
+#[processes(demultiplexer_process)]
+pub struct Demultiplexer<
+    const S: usize,
+    A: Into<usize> + Default + PartialEq + Clone,
+    T: Default + PartialEq + Clone,
+> {
+    adr_i: InputSignal<A>,
+    data_i: InputSignal<T>,
+    #[input]
+    data_o: [OutputSignal<T>; S],
+}
+
+impl<
+    const S: usize,
+    A: Into<usize> + Default + PartialEq + Clone,
+    T: Default + PartialEq + Clone,
+> Demultiplexer<S,A,T> {
+
+    #[process(adr_i, data_i)]
+    fn demultiplexer_process(component: Rc<RefCell<Self>>) {
+        let component = component.borrow();
+        let adr = component.adr_i.get().into();
+
+        let data = component.data_i.current_ref();
+
+        for i in 0..S {
+            match i {
+                i if i == adr => component.data_o[i].assign(&data),
+                _ => component.data_o[i].assign(&Default::default())
+            }
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use crate::core::*;
+    use super::*;
+    use std::{cell::RefCell, rc::Rc, time::Duration};
+
+    #[derive(Switchable, Component, Buildable)]
+    #[processes(test_bench_process)]
+    struct TestBench {
+        #[signal]
+        input: Signal<i32>,
+        #[signal]
+        adr: Signal<u8>,
+        #[signal]
+        o0: Signal<i32>,
+        #[signal]
+        o1: Signal<i32>,
+        #[signal]
+        o2: Signal<i32>,
+        #[component(
+            adr_i => adr,
+            data_i => input,
+            data_o => [
+                o0,
+                o1,
+                o2
+            ]
+        )]
+        mux: Rc<RefCell<Demultiplexer<3, u8, i32>>>,
+    }
+
+    impl TestBench {
+        async fn test_bench_process<'a>(
+            component: Rc<RefCell<Self>>,
+            simulation_api: SimulationApi<'a>,
+        ) {
+            let interval = Duration::from_micros(10);
+            {
+                let component = component.borrow();
+                component.input.assign(&5);
+                component.adr.assign(&0);
+            }
+
+            simulation_api.wait(interval).await;
+
+            component.borrow().adr.assign(&1);
+
+            simulation_api.wait(interval).await;
+
+            component.borrow().adr.assign(&2);
+
+            simulation_api.wait(interval).await;
+
+            component.borrow().adr.assign(&3);
+        }
+    }
+
+    #[async_std::test]
+    async fn test() {
+        let interval = Duration::from_micros(10);
+        let eps = Duration::from_micros(1);
+
+        let mut sim = Simulation::<TestBench>::new();
+
+        sim.run_simulation_for(eps).await;
+
+        assert_eq!(sim.main_component_ref().o0.get(), 5);
+        assert_eq!(sim.main_component_ref().o1.get(), 0);
+        assert_eq!(sim.main_component_ref().o2.get(), 0);
+
+        sim.run_simulation_for(interval).await;
+
+        assert_eq!(sim.main_component_ref().o0.get(), 0);
+        assert_eq!(sim.main_component_ref().o1.get(), 5);
+        assert_eq!(sim.main_component_ref().o2.get(), 0);
+
+        sim.run_simulation_for(interval).await;
+
+        assert_eq!(sim.main_component_ref().o0.get(), 0);
+        assert_eq!(sim.main_component_ref().o1.get(), 0);
+        assert_eq!(sim.main_component_ref().o2.get(), 5);
+
+        sim.run_simulation_for(interval).await;
+
+        assert_eq!(sim.main_component_ref().o0.get(), 0);
+        assert_eq!(sim.main_component_ref().o1.get(), 0);
+        assert_eq!(sim.main_component_ref().o2.get(), 0);
+    }
+}
