@@ -1,19 +1,10 @@
 use super::lc_sim_core_prefix;
+use crate::utils::is_switchable_field;
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, TokenStream as TokenStream2};
 use quote::quote;
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, Data, DeriveInput, Field};
-
-fn switchable_test(field: &Field) -> bool {
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("signal") || attr.path().is_ident("component") {
-            return true;
-        }
-    }
-
-    false
-}
+use syn::{parse_macro_input, Data, DeriveInput};
 
 pub fn derive_switchable_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
@@ -38,7 +29,7 @@ pub fn derive_switchable_impl(item: TokenStream) -> TokenStream {
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, f)| switchable_test(f))
+        .filter(|(_, f)| is_switchable_field(f))
     {
         let f_name = f
             .ident

@@ -1,25 +1,26 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use lc_sim_proc::{process, Buildable, Component, Switchable};
-use crate::core::{InputSignal, OutputSignal, ReadableSignal, WritableSignal};
+use lc_sim_proc::{process, Buildable, Component, Introspectable, Switchable};
+use crate::core::{InputSignal, OutputSignal, ReadableSignal, SignalData, WritableSignal};
 
 #[derive(Switchable, Component, Buildable)]
+#[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(demultiplexer_process)]
 pub struct Demultiplexer<
     const S: usize,
-    A: Into<usize> + Default + PartialEq + Clone,
-    T: Default + PartialEq + Clone,
+    A: Into<usize> + Default + SignalData,
+    T: Default + SignalData,
 > {
     adr_i: InputSignal<A>,
     data_i: InputSignal<T>,
-    #[input]
+    #[output]
     data_o: [OutputSignal<T>; S],
 }
 
 impl<
     const S: usize,
-    A: Into<usize> + Default + PartialEq + Clone,
-    T: Default + PartialEq + Clone,
+    A: Into<usize> + Default + SignalData,
+    T: Default + SignalData,
 > Demultiplexer<S,A,T> {
 
     #[process(adr_i, data_i)]
@@ -44,8 +45,10 @@ mod tests {
     use crate::core::*;
     use super::*;
     use std::{cell::RefCell, rc::Rc, time::Duration};
+    use crate::test_utils::create_test_simulation;
 
     #[derive(Switchable, Component, Buildable)]
+    #[cfg_attr(feature = "introspection", derive(Introspectable))]
     #[processes(test_bench_process)]
     struct TestBench {
         #[signal]
@@ -101,7 +104,7 @@ mod tests {
         let interval = Duration::from_micros(10);
         let eps = Duration::from_micros(1);
 
-        let mut sim = Simulation::<TestBench>::new();
+        let mut sim = create_test_simulation::<TestBench>();
 
         sim.run_simulation_for(eps).await;
 

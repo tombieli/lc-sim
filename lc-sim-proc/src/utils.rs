@@ -1,7 +1,7 @@
 use proc_macro2::{Ident, Span};
 use proc_macro_crate::{crate_name, FoundCrate};
 use syn::punctuated::Punctuated;
-use syn::{AngleBracketedGenericArguments, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
+use syn::{AngleBracketedGenericArguments, Attribute, Field, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
 
 pub(crate) fn lc_sim_prefix_with_custom_segments(
     segments: impl IntoIterator<Item = PathSegment>,
@@ -60,4 +60,46 @@ pub(crate) fn create_phantom_data_type(generic_arguments: impl IntoIterator<Item
             segments: Punctuated::from_iter(segments),
         },
     })
+}
+
+pub(crate) fn field_has_attribute(field: &Field, test: impl Fn(&Attribute) -> bool) -> bool {
+    for attr in field.attrs.iter() {
+        if test(attr) {
+            return true;
+        }
+    }
+
+    false
+}
+
+pub(crate) fn is_component_field(field: &Field) -> bool {
+    field_has_attribute(field, |attr| attr.path().is_ident("component"))
+}
+
+pub(crate) fn is_signal_field(field: &Field) -> bool {
+    field_has_attribute(field, |attr| attr.path().is_ident("signal"))
+}
+
+pub(crate) fn is_switchable_field(field: &Field) -> bool {
+    field_has_attribute(field, |attr| attr.path().is_ident("signal") || attr.path().is_ident("component"))
+}
+
+pub(crate) fn is_input_signal(field: &Field) -> bool {
+    if let Type::Path(path) = &field.ty {
+        if let Some(last_segment) = path.path.segments.last() {
+            return last_segment.ident == "InputSignal";
+        }
+    }
+    
+    field_has_attribute(field, |attr| attr.path().is_ident("input"))
+}
+
+pub(crate) fn is_output_signal(field: &Field) -> bool {
+    if let Type::Path(path) = &field.ty {
+        if let Some(last_segment) = path.path.segments.last() {
+            return last_segment.ident == "OutputSignal";
+        }
+    }
+
+    field_has_attribute(field, |attr| attr.path().is_ident("output"))
 }

@@ -5,6 +5,7 @@ use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
 };
+use crate::core::signal::SignalData;
 
 #[derive(Default)]
 pub struct SignalSubscribers(RefCell<VecDeque<Arc<Mutex<WaitCallbackState>>>>);
@@ -29,7 +30,7 @@ impl SignalSubscribers {
 #[derive(Default)]
 pub struct SignalState<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     current: RefCell<T>,
     next: RefCell<T>,
@@ -39,7 +40,7 @@ where
 
 impl<T> SignalState<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     pub(super) fn new(value: &T, changed: bool) -> Self {
         Self {
@@ -103,7 +104,7 @@ where
 
 impl<T> Switchable for SignalState<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     fn switch(&self) {
         self.changed

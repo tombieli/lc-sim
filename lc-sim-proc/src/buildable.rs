@@ -1,28 +1,22 @@
-use crate::utils::{create_phantom_data_type, lc_sim_core_prefix};
+use crate::utils::{
+    create_phantom_data_type, is_component_field, is_input_signal, is_output_signal,
+    is_signal_field, lc_sim_core_prefix,
+};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
-use quote::{ToTokens, quote, quote_spanned};
-use syn::{
-    Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
-    GenericParam, ItemStruct, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility,
-    parse_macro_input, parse_quote,
-};
+use quote::{quote, quote_spanned, ToTokens};
 use syn::{bracketed, spanned::Spanned};
 use syn::{
     parse::{Parse, ParseStream},
     token::Bracket,
 };
+use syn::{
+    parse_macro_input, parse_quote, Data, DeriveInput, Expr, Field, FieldMutability, Fields,
+    FieldsNamed, GenericArgument, GenericParam, ItemStruct, PathArguments, PathSegment, QSelf, Token, Type,
+    TypePath, Visibility,
+};
 use syn::{punctuated::Punctuated, token};
-
-fn component_test(field: &Field) -> bool {
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("component") {
-            return true;
-        }
-    }
-    false
-}
 
 fn extract_from_type<T>(
     ty: &Type,
@@ -205,45 +199,6 @@ fn component_build_expression(
     }
 }
 
-fn signal_test(field: &Field) -> bool {
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("signal") {
-            return true;
-        }
-    }
-    false
-}
-
-fn input_test(field: &Field) -> bool {
-    if let Type::Path(path) = &field.ty {
-        if let Some(last_segment) = path.path.segments.last() {
-            return last_segment.ident == "InputSignal";
-        }
-    }
-
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("input") {
-            return true;
-        }
-    }
-    false
-}
-
-fn output_test(field: &Field) -> bool {
-    if let Type::Path(path) = &field.ty {
-        if let Some(last_segment) = path.path.segments.last() {
-            return last_segment.ident == "OutputSignal";
-        }
-    }
-
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("output") {
-            return true;
-        }
-    }
-    false
-}
-
 pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
     let input = parse_macro_input!(item as DeriveInput);
@@ -267,11 +222,11 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
     let mut others = vec![];
 
     for (no, field) in data.fields.iter().enumerate() {
-        if input_test(field) || output_test(field) {
+        if is_input_signal(field) || is_output_signal(field) {
             inputs_and_outputs.push((no, field));
-        } else if signal_test(field) {
+        } else if is_signal_field(field) {
             signals.push((no, field));
-        } else if component_test(field) {
+        } else if is_component_field(field) {
             components.push((no, field));
         } else {
             others.push((no, field));

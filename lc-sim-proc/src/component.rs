@@ -1,4 +1,5 @@
 use super::lc_sim_core_prefix;
+use crate::utils::is_component_field;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
@@ -6,7 +7,7 @@ use quote::{quote, quote_spanned};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{
-    parse_macro_input, Data, DeriveInput, Field, GenericParam, Lifetime, LifetimeParam, Meta, MetaList,
+    parse_macro_input, Data, DeriveInput, GenericParam, Lifetime, LifetimeParam, Meta, MetaList,
     Path, PathSegment, Token, TypeParamBound,
 };
 
@@ -22,16 +23,6 @@ fn extract_symbols_from_meta_list(list: &MetaList) -> Result<Vec<Path>, Error> {
     let punctuated: Punctuated<Path, Token![,]> =
         list.parse_args_with(Punctuated::parse_terminated)?;
     Ok(punctuated.into_iter().collect())
-}
-
-fn component_test(field: &Field) -> bool {
-    for attr in field.attrs.iter() {
-        if attr.path().is_ident("component") {
-            return true;
-        }
-    }
-
-    false
 }
 
 pub fn derive_component_impl(item: TokenStream) -> TokenStream {
@@ -90,16 +81,18 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, f)| component_test(f))
+        .filter(|(_, f)| is_component_field(f))
     {
         let f_name = f
             .ident
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+        let f_name_str = f_name.to_string();
+
         component_statements.extend(quote! {
             {
                 let sub = component.borrow().#f_name.clone();
-                #prefix::Component::register_processes(sub, simulation_api.clone());
+                #prefix::Component::register_processes(sub, simulation_api.sub_context(#f_name_str));
             }
         });
     }

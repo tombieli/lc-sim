@@ -1,0 +1,232 @@
+use std::iter;
+
+pub trait SignalData: Clone + PartialEq {
+    const WIDTH: usize;
+
+    fn get_bit(&self, index: usize) -> Option<bool>;
+
+    fn text_description(&self) -> Option<String>;
+
+    fn bit_iter(&self) -> impl Iterator<Item = bool> {
+        (0..Self::WIDTH).filter_map(|i| self.get_bit(i))
+    }
+}
+
+impl SignalData for bool {
+    const WIDTH: usize = 1;
+
+    fn get_bit(&self, index: usize) -> Option<bool> {
+        if index == 0 { Some(*self) } else { None }
+    }
+
+    fn text_description(&self) -> Option<String> {
+        None
+    }
+}
+
+macro_rules! impl_for_integer {
+    ($t:ty, $s: expr) => {
+        impl SignalData for $t {
+            const WIDTH: usize = $s as usize;
+            fn get_bit(&self, index: usize) -> Option<bool> {
+                if index < Self::WIDTH {
+                    Some(*self & (1 << index) != 0)
+                } else {
+                    None
+                }
+            }
+
+            fn text_description(&self) -> Option<String> {
+                None
+            }
+        }
+    };
+}
+
+impl_for_integer!(i8, 8);
+impl_for_integer!(i16, 16);
+impl_for_integer!(i32, 32);
+impl_for_integer!(i64, 64);
+impl_for_integer!(isize, isize::BITS);
+impl_for_integer!(u8, 8);
+impl_for_integer!(u16, 16);
+impl_for_integer!(u32, 32);
+impl_for_integer!(u64, 64);
+impl_for_integer!(usize, usize::BITS);
+
+macro_rules! impl_for_tuple {
+    ( ($($hn:ident : $h:ident),*), $t:ident ) => {
+        impl<$($h: SignalData),* , $t: SignalData > SignalData for ($($h),* , $t)  {
+            const WIDTH: usize = $($h::WIDTH + )* $t::WIDTH;
+            fn get_bit(&self, index: usize) -> Option<bool> {
+                let base = Self::WIDTH - $t::WIDTH;
+                if index < Self::WIDTH {
+                    if index >= base {
+                        let (.., d) = &self;
+                        d.get_bit(index - base)
+                    } else {
+                        let ($($hn),* , _) = &self;
+                        ($($hn),*).get_bit(index)
+                    }
+                } else {
+                    None
+                }
+            }
+
+            fn text_description(&self) -> Option<String> {
+                let ($($hn),* , d) = &self;
+                let mut res = String::new();
+                $(
+                    res.push_str(&$hn.text_description().unwrap_or(String::default()));
+                )*
+                res.push_str(&d.text_description().unwrap_or(String::default()));
+
+                Some(res)
+            }
+
+            fn bit_iter(&self) -> impl Iterator<Item = bool> {
+                let ($($hn),* , d) = &self;
+                let it = iter::empty();
+                $(
+                    let it = it.chain($hn.bit_iter());
+                )*
+                it.chain(d.bit_iter())
+            }
+        }
+    };
+}
+
+impl<T: SignalData> SignalData for &T {
+    const WIDTH: usize = T::WIDTH;
+
+    fn get_bit(&self, index: usize) -> Option<bool> {
+        (*self).get_bit(index)
+    }
+
+    fn text_description(&self) -> Option<String> {
+        (*self).text_description()
+    }
+}
+
+impl SignalData for () {
+    const WIDTH: usize = 0;
+
+    fn get_bit(&self, _: usize) -> Option<bool> {
+        None
+    }
+
+    fn text_description(&self) -> Option<String> {
+        None
+    }
+}
+
+impl_for_tuple! {(t1: T1), E}
+impl_for_tuple! {(t1: T1, t2: T2), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8), E}
+impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8, t9: T9), E}
+
+#[derive(Clone, PartialEq)]
+pub struct Masked<T: SignalData, const N: usize, const OFF: usize = 0> (T);
+
+impl<T: SignalData, const N: usize, const OFF: usize> Masked<T, N, OFF> {
+    const OK: () = assert!(T::WIDTH >= OFF + N);
+}
+
+impl<T: SignalData, const N: usize, const OFF: usize> From<T> for Masked<T, N, OFF> {
+    fn from(value: T) -> Self {
+        let () = Self::OK;
+        Self(value)
+    }
+}
+
+impl<T: SignalData, const N: usize, const OFF: usize> SignalData for Masked<T, N, OFF> {
+    const WIDTH: usize = N;
+
+    fn get_bit(&self, index: usize) -> Option<bool> {
+        if index < Self::WIDTH {
+            self.0.get_bit(index + OFF)
+        } else {
+            None
+        }
+    }
+
+    fn text_description(&self) -> Option<String> {
+        self.0.text_description()
+    }
+}
+
+impl<T: SignalData> SignalData for Option<T> {
+    const WIDTH: usize = 1 + T::WIDTH;
+
+    fn get_bit(&self, index: usize) -> Option<bool> {
+        match (self, index) {
+            (None, idx) if idx < Self::WIDTH => Some(false),
+            (Some(_), idx) if idx == Self::WIDTH - 1 => Some(true),
+            (Some(t), idx) if idx < Self::WIDTH - 1 => t.get_bit(idx),
+            _ => None,
+        }
+    }
+
+    fn text_description(&self) -> Option<String> {
+        self.as_ref().and_then(|t| t.text_description())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::core::signal::{Masked, SignalData};
+
+    #[test]
+    fn test_bool() {
+        let bits = false.bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(bits, [false]);
+    }
+
+    #[test]
+    fn test_i8() {
+        let bits = (-5i8).bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(bits, [true, true, false, true, true, true, true, true]);
+    }
+
+    #[test]
+    fn test_i8_2() {
+        let bits = 5i8.bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(bits, [true, false, true, false, false, false, false, false]);
+    }
+
+    #[test]
+    fn test_tuple() {
+        let bits = (5i8, 255u8).bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(
+            bits,
+            [
+                true, false, true, false, false, false, false, false, true, true, true, true, true,
+                true, true, true
+            ]
+        );
+    }
+
+    #[test]
+    fn test_tuple_2() {
+        let bits = (true, false).bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(bits, [true, false]);
+    }
+
+    #[test]
+    fn test_masked() {
+        let masked: Masked<_,3> = 4.into();
+        let bits = masked.bit_iter().collect::<Vec<_>>();
+
+        assert_eq!(bits, [false, false, true]);
+    }
+}

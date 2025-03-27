@@ -1,15 +1,17 @@
-use crate::core::component::Component;
-use crate::core::{WaitCallbackState, WaitFuture, YieldFuture};
+use crate::core::{Component, WaitCallbackState, WaitFuture, YieldFuture};
 use std::cell::{Ref, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
+
+#[cfg(feature = "introspection")]
+use crate::core::{Introspectable, IntrospectionListener};
 
 pub struct Simulation<'a, C: Component<'a> + Default + 'a> {
     ready_queue: Receiver<TaskId>,
@@ -25,10 +27,16 @@ pub struct Simulation<'a, C: Component<'a> + Default + 'a> {
 
 impl<'a, C: Component<'a> + Default + 'a> Default for Simulation<'a, C> {
     fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
+    fn constr() -> Self {
         let (wake_sender, ready_queue) = channel();
         let (wait_sender, wait_queue) = channel();
 
-        let ret = Simulation {
+        Self {
             ready_queue,
             wait_sender,
             wake_sender,
@@ -38,28 +46,62 @@ impl<'a, C: Component<'a> + Default + 'a> Default for Simulation<'a, C> {
             main_component: Rc::new(RefCell::new(C::default())),
             tasks: Rc::new(RefCell::new(HashMap::new())),
             id_provider: Rc::new(AtomicUsize::default()),
-        };
-        ret.init();
+        }
+    }
+
+    fn sim_api(&self) -> SimulationApi<'a> {
+        SimulationApi::new(
+            "main",
+            self.time_elapsed.clone(),
+            self.wait_sender.clone(),
+            self.tasks.clone(),
+            self.id_provider.clone(),
+        )
+    }
+
+    pub fn new() -> Self {
+        let ret = Self::constr();
+        ret.init_component(ret.sim_api());
+        ret.enqueue_tasks();
         ret
     }
-}
 
-impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
-    pub fn new() -> Self {
-        Default::default()
+    #[cfg(feature = "introspection")]
+    pub fn new_with_introspection<I>(introspection_listener: Rc<RefCell<I>>) -> Self
+    where
+        C: Introspectable<'a, I>,
+        I: IntrospectionListener,
+    {
+        let ret = Self::constr();
+        let simulation_api = ret.sim_api();
+        ret.init_component(simulation_api.clone());
+        ret.init_introspection(simulation_api, introspection_listener);
+        ret.enqueue_tasks();
+
+        ret
     }
 
-    pub fn init(&self) {
-        C::register_processes(
-            self.main_component.clone(),
-            SimulationApi::new(
-                self.time_elapsed.clone(),
-                self.wait_sender.clone(),
-                self.tasks.clone(),
-                self.id_provider.clone(),
-            ),
-        );
+    fn init_component(&self, simulation_api: SimulationApi<'a>) {
+        C::register_processes(self.main_component.clone(), simulation_api);
+    }
 
+    #[cfg(feature = "introspection")]
+    fn init_introspection<I>(
+        &self,
+        simulation_api: SimulationApi<'a>,
+        introspection_listener: Rc<RefCell<I>>,
+    ) where
+        C: Introspectable<'a, I>,
+        I: IntrospectionListener,
+    {
+        C::register_introspection(
+            self.main_component.clone(),
+            simulation_api,
+            introspection_listener,
+        );
+    }
+
+    fn enqueue_tasks(&self) {
         for task_id in self.tasks.borrow().keys() {
             self.wake_sender
                 .send(*task_id)
@@ -178,29 +220,39 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
 }
 
 #[derive(Clone)]
-pub struct SimulationApi<'a> {
+struct SimulationApiImpl<'a> {
     time_elapsed: Rc<RefCell<Duration>>,
     wait_sender: Sender<(Duration, Arc<Mutex<WaitCallbackState>>)>,
     tasks: Rc<RefCell<HashMap<TaskId, RefCell<Task<'a>>>>>,
     id_provider: Rc<AtomicUsize>,
 }
 
+#[derive(Clone)]
+pub struct SimulationApi<'a> {
+    context: Rc<Vec<&'static str>>,
+    implementation: SimulationApiImpl<'a>,
+}
+
 impl<'a> SimulationApi<'a> {
     fn new(
+        root_context: &'static str,
         time_elapsed: Rc<RefCell<Duration>>,
         wait_sender: Sender<(Duration, Arc<Mutex<WaitCallbackState>>)>,
         tasks: Rc<RefCell<HashMap<TaskId, RefCell<Task<'a>>>>>,
         id_provider: Rc<AtomicUsize>,
     ) -> Self {
         Self {
-            time_elapsed,
-            wait_sender,
-            tasks,
-            id_provider,
+            context: Rc::new(vec![root_context]),
+            implementation: SimulationApiImpl {
+                time_elapsed,
+                wait_sender,
+                tasks,
+                id_provider,
+            },
         }
     }
     pub fn time_elapsed(&self) -> Duration {
-        *self.time_elapsed.borrow()
+        *self.implementation.time_elapsed.borrow()
     }
 
     pub fn wait(&self, duration: Duration) -> impl Future<Output = ()> + use<> {
@@ -208,7 +260,8 @@ impl<'a> SimulationApi<'a> {
 
         let future = WaitFuture::default();
 
-        self.wait_sender
+        self.implementation
+            .wait_sender
             .send((tp, future.state().clone()))
             .expect("Failed to send wait callback");
         future
@@ -218,9 +271,26 @@ impl<'a> SimulationApi<'a> {
     where
         'b: 'a,
     {
-        let id = self.id_provider.fetch_add(1, Ordering::Relaxed) as TaskId;
+        let id = self
+            .implementation
+            .id_provider
+            .fetch_add(1, Ordering::Relaxed) as TaskId;
         let task = RefCell::new(Task::new(future));
-        self.tasks.borrow_mut().insert(id, task);
+        self.implementation.tasks.borrow_mut().insert(id, task);
+    }
+
+    pub fn get_current_context(&self) -> &[&'static str] {
+        self.context.as_slice()
+    }
+
+    pub fn sub_context(&self, name: &'static str) -> Self {
+        let mut new_context = Vec::clone(&self.context);
+        new_context.push(name);
+
+        Self {
+            context: Rc::new(new_context),
+            implementation: self.implementation.clone(),
+        }
     }
 }
 

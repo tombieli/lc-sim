@@ -1,14 +1,15 @@
 use crate::core::*;
-use lc_sim_proc::{Buildable, Component, Switchable, process};
+use lc_sim_proc::{Buildable, Component, Switchable, process, Introspectable};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 #[derive(Switchable, Component, Buildable)]
+#[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(memory_process)]
 pub struct Memory<
     const S: usize,
-    A: Into<usize> + Default + PartialEq + Clone,
-    D: Default + PartialEq + Clone,
+    A: Into<usize> + Default + SignalData,
+    D: Default + SignalData,
 > {
     clk_i: InputSignal<bool>,
     rst_i: InputSignal<bool>,
@@ -22,7 +23,7 @@ pub struct Memory<
     data_o: OutputSignal<D>,
 }
 
-impl<const S: usize, A: Into<usize> + Default + PartialEq + Clone, D: Default + PartialEq + Clone>
+impl<const S: usize, A: Into<usize> + Default + SignalData, D: Default + SignalData>
     Memory<S, A, D>
 {
     #[process(clk_i, rst_i)]
@@ -52,15 +53,40 @@ impl<const S: usize, A: Into<usize> + Default + PartialEq + Clone, D: Default + 
 
 #[cfg(test)]
 mod tests {
-    use crate::componets::*;
+    use crate::components::*;
     use crate::core::*;
     use crate::simulation_utils::*;
-    use lc_sim_proc::{Buildable, Component, Switchable};
+    use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
+    use crate::test_utils::create_test_simulation;
 
+    #[derive(Default, Clone, PartialEq, Debug)]
+    enum TestState {
+        #[default]
+        Empty,
+        Test(u8)
+    }
+    
+    impl SignalData for TestState {
+        const WIDTH: usize = 1 + u8::WIDTH;
+
+        fn get_bit(&self, index: usize) -> Option<bool> {
+            let bits_t: (_, Masked<u8,1>) = match self { 
+                TestState::Empty => (0, 0.into()),
+                TestState::Test(n) => (n.clone(), 1.into()),
+            };
+            bits_t.get_bit(index)
+        }
+
+        fn text_description(&self) -> Option<String> {
+            Some(format!("{:?}", self))
+        }
+    }
+    
     #[derive(Switchable, Component, Buildable)]
+    #[cfg_attr(feature = "introspection", derive(Introspectable))]
     #[processes(test_bench_process)]
     struct TestBench {
         #[signal]
@@ -72,9 +98,9 @@ mod tests {
         #[signal]
         write_enable: Signal<bool>,
         #[signal]
-        input: Signal<String>,
+        input: Signal<TestState>,
         #[signal]
-        output: Signal<String>,
+        output: Signal<TestState>,
         #[component(
             clk_i => clk,
             rst_i => rst,
@@ -83,7 +109,7 @@ mod tests {
             write_enable_i => write_enable,
             data_o => output
         )]
-        memory: Rc<RefCell<Memory<5, u8, String>>>,
+        memory: Rc<RefCell<Memory<5, u8, TestState>>>,
         #[component(
             clk => clk
         )]
@@ -103,7 +129,7 @@ mod tests {
             for i in 0u8..5u8 {
                 {
                     let component = component.borrow();
-                    component.input.assign(&format!("Test{i}"));
+                    component.input.assign(&TestState::Test(i));
                     component.write_enable.assign(&true);
                     component.adr.assign(&i);
                 }
@@ -123,18 +149,18 @@ mod tests {
         let half = Duration::from_micros(50);
         let eps = Duration::from_micros(1);
 
-        let mut sim = Simulation::<TestBench>::new();
+        let mut sim = create_test_simulation::<TestBench>();
 
         sim.run_simulation_for(2 * half + eps).await;
 
-        assert_eq!(sim.main_component_ref().output.get(), "Test0".to_owned());
+        assert_eq!(sim.main_component_ref().output.get(), TestState::Test(0));
 
         sim.run_simulation_for(4 * 2 * half).await;
 
-        assert_eq!(sim.main_component_ref().output.get(), "Test4".to_owned());
+        assert_eq!(sim.main_component_ref().output.get(), TestState::Test(4));
 
         sim.run_simulation_for(2 * half).await;
 
-        assert_eq!(sim.main_component_ref().output.get(), "Test3".to_owned());
+        assert_eq!(sim.main_component_ref().output.get(), TestState::Test(3));
     }
 }

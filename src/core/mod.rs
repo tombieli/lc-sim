@@ -1,5 +1,7 @@
 mod buildable;
 mod component;
+#[cfg(feature = "introspection")]
+mod introspection;
 mod signal;
 mod simulation;
 mod switchable;
@@ -8,9 +10,12 @@ mod yield_future;
 
 pub use buildable::*;
 pub use component::*;
+
+#[cfg(feature = "introspection")]
+pub use introspection::*;
 pub use signal::{
-    ClockExtensions, InputSignal, OutputSignal, ReadableSignal, Signal, SignalSubscribers,
-    WritableSignal,
+    ClockExtensions, InputSignal, Masked, OutputSignal, ReadableSignal, Signal, SignalData,
+    SignalSubscribers, WritableSignal,
 };
 pub use simulation::*;
 pub use switchable::*;

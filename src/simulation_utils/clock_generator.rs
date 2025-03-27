@@ -1,10 +1,11 @@
 use crate::core::{OutputSignal, SimulationApi, WritableSignal};
-use lc_sim_proc::{Buildable, Component, Switchable};
+use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 #[derive(Switchable, Component, Buildable)]
+#[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(generate_clock)]
 pub struct ClockGenerator<const HALF_US: u64> {
     clk: OutputSignal<bool>,

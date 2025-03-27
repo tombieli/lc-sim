@@ -8,7 +8,10 @@ use signal_state::SignalState;
 pub use signal_state::SignalSubscribers;
 
 mod traits;
+mod signal_data;
+
 pub use traits::*;
+pub use signal_data::*;
 
 #[macro_export]
 macro_rules! wait_for_event_on_any {
@@ -18,6 +21,7 @@ macro_rules! wait_for_event_on_any {
 }
 
 mod private {
+    use super::signal_data::SignalData;
     use super::signal_state::SignalState;
 
     // #[derive(Default, Clone, Copy, PartialEq)]
@@ -25,14 +29,14 @@ mod private {
     // #[derive(Default, Clone, Copy, PartialEq)]
     pub(super) struct WriteMode;
 
-    pub(super) trait SignalStateBound<T: Clone + PartialEq, M> {
+    pub(super) trait SignalStateBound<T: SignalData, M> {
         fn signal_state(&self) -> &SignalState<T>;
     }
 }
 
 impl<T, S> ReadableSignal<T> for S
 where
-    T: Clone + PartialEq,
+    T: SignalData,
     S: private::SignalStateBound<T, private::ReadMode>,
 {
     fn current_ref(&self) -> Ref<'_, T> {
@@ -69,7 +73,7 @@ where
 
 impl<T, S> WritableSignal<T> for S
 where
-    T: Clone + PartialEq,
+    T: SignalData,
     S: private::SignalStateBound<T, private::WriteMode>,
 {
     fn assign(&self, next: &T) {
@@ -80,14 +84,14 @@ where
 #[derive(Default)]
 pub struct Signal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     state: Rc<SignalState<T>>,
 }
 
 impl<T> Signal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     pub fn new(value: &T, changed: bool) -> Self {
         Self {
@@ -122,20 +126,20 @@ where
 
 impl<T> Switchable for Signal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     fn switch(&self) {
         self.state.switch();
     }
 }
 
-impl<T: Clone + PartialEq> private::SignalStateBound<T, private::ReadMode> for Signal<T> {
+impl<T: SignalData> private::SignalStateBound<T, private::ReadMode> for Signal<T> {
     fn signal_state(&self) -> &SignalState<T> {
         &self.state
     }
 }
 
-impl<T: Clone + PartialEq> private::SignalStateBound<T, private::WriteMode> for Signal<T> {
+impl<T: SignalData> private::SignalStateBound<T, private::WriteMode> for Signal<T> {
     fn signal_state(&self) -> &SignalState<T> {
         &self.state
     }
@@ -143,21 +147,21 @@ impl<T: Clone + PartialEq> private::SignalStateBound<T, private::WriteMode> for 
 
 pub struct InputSignal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     state: Rc<SignalState<T>>,
 }
 
 impl<T> InputSignal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     pub fn wait_for_event(&self) -> impl Future<Output = ()> + use<T> {
         self.state.wait_for_event()
     }
 }
 
-impl<T: Clone + PartialEq> private::SignalStateBound<T, private::ReadMode> for InputSignal<T> {
+impl<T: SignalData> private::SignalStateBound<T, private::ReadMode> for InputSignal<T> {
     fn signal_state(&self) -> &SignalState<T> {
         &self.state
     }
@@ -165,7 +169,7 @@ impl<T: Clone + PartialEq> private::SignalStateBound<T, private::ReadMode> for I
 
 impl<'a, T> From<&'a Signal<T>> for InputSignal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     fn from(value: &'a Signal<T>) -> Self {
         value.as_input()
@@ -174,12 +178,12 @@ where
 
 pub struct OutputSignal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     state: Rc<SignalState<T>>,
 }
 
-impl<T: Clone + PartialEq> private::SignalStateBound<T, private::WriteMode> for OutputSignal<T> {
+impl<T: SignalData> private::SignalStateBound<T, private::WriteMode> for OutputSignal<T> {
     fn signal_state(&self) -> &SignalState<T> {
         &self.state
     }
@@ -187,7 +191,7 @@ impl<T: Clone + PartialEq> private::SignalStateBound<T, private::WriteMode> for 
 
 impl<'a, T> From<&'a Signal<T>> for OutputSignal<T>
 where
-    T: Clone + PartialEq,
+    T: SignalData,
 {
     fn from(value: &'a Signal<T>) -> Self {
         value.as_output()
