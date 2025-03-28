@@ -1,3 +1,4 @@
+use std::fmt::{Debug, Display, Formatter};
 use std::iter;
 
 pub trait SignalData: Clone + PartialEq {
@@ -5,10 +6,32 @@ pub trait SignalData: Clone + PartialEq {
 
     fn get_bit(&self, index: usize) -> Option<bool>;
 
-    fn text_description(&self) -> Option<String>;
+    fn description(&self) -> Option<impl Display> ;
 
     fn bit_iter(&self) -> impl Iterator<Item = bool> {
         (0..Self::WIDTH).filter_map(|i| self.get_bit(i))
+    }
+}
+
+pub struct DisplayUnit;
+
+impl Display for DisplayUnit {
+    fn fmt(&self, _: &mut Formatter<'_>) -> std::fmt::Result {
+        Ok(())
+    }
+}
+
+pub struct DisplayDebug<'a, T: Debug>(&'a T);
+
+impl<'a, T: Debug> Display for DisplayDebug<'a, T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<'a, T: Debug> From<&'a T> for DisplayDebug<'a, T> {
+    fn from(value: &'a T) -> Self {
+        Self(value)
     }
 }
 
@@ -19,8 +42,8 @@ impl SignalData for bool {
         if index == 0 { Some(*self) } else { None }
     }
 
-    fn text_description(&self) -> Option<String> {
-        None
+    fn description(&self) -> Option<impl Display>  {
+        Option::<DisplayUnit>::None
     }
 }
 
@@ -36,8 +59,8 @@ macro_rules! impl_for_integer {
                 }
             }
 
-            fn text_description(&self) -> Option<String> {
-                None
+            fn description(&self) -> Option<impl Display> {
+                Option::<DisplayUnit>::None
             }
         }
     };
@@ -73,13 +96,13 @@ macro_rules! impl_for_tuple {
                 }
             }
 
-            fn text_description(&self) -> Option<String> {
+            fn description(&self) -> Option<impl Display> {
                 let ($($hn),* , d) = &self;
                 let mut res = String::new();
                 $(
-                    res.push_str(&$hn.text_description().unwrap_or(String::default()));
+                    res.push_str(&$hn.description().map(|e| e.to_string()).unwrap_or(String::default()));
                 )*
-                res.push_str(&d.text_description().unwrap_or(String::default()));
+                res.push_str(&d.description().map(|e| e.to_string()).unwrap_or(String::default()));
 
                 Some(res)
             }
@@ -103,8 +126,8 @@ impl<T: SignalData> SignalData for &T {
         (*self).get_bit(index)
     }
 
-    fn text_description(&self) -> Option<String> {
-        (*self).text_description()
+    fn description(&self) -> Option<impl Display> {
+        (*self).description()
     }
 }
 
@@ -115,8 +138,8 @@ impl SignalData for () {
         None
     }
 
-    fn text_description(&self) -> Option<String> {
-        None
+    fn description(&self) -> Option<impl Display> {
+        Option::<DisplayUnit>::None
     }
 }
 
@@ -155,8 +178,8 @@ impl<T: SignalData, const N: usize, const OFF: usize> SignalData for Masked<T, N
         }
     }
 
-    fn text_description(&self) -> Option<String> {
-        self.0.text_description()
+    fn description(&self) -> Option<impl Display> {
+        self.0.description()
     }
 }
 
@@ -172,8 +195,8 @@ impl<T: SignalData> SignalData for Option<T> {
         }
     }
 
-    fn text_description(&self) -> Option<String> {
-        self.as_ref().and_then(|t| t.text_description())
+    fn description(&self) -> Option<impl Display> {
+        self.as_ref().and_then(|t| t.description())
     }
 }
 

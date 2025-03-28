@@ -75,7 +75,7 @@ mod tests {
     use crate::test_utils::PrintIntrospector;
     use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
     use std::cell::RefCell;
-    use std::fmt::Debug;
+    use std::fmt::{Debug, Display};
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -106,8 +106,9 @@ mod tests {
             Some(num & (1 << index) != 0)
         }
 
-        fn text_description(&self) -> Option<String> {
-            Some(format!("{:?}", self))
+        fn description(&self) -> Option<impl Display> {
+            let disp: DisplayDebug<Self> = self.into();
+            Some(disp)
         }
     }
 

@@ -47,7 +47,7 @@ impl IntrospectionListener for PrintIntrospector {
             }
         }
 
-        let as_str = if let Some(s) = value.text_description() {
+        let as_str = if let Some(s) = value.description() {
             format!("{s}: {bits_str}")
         } else {
             bits_str

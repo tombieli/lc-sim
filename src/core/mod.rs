@@ -14,8 +14,8 @@ pub use component::*;
 #[cfg(feature = "introspection")]
 pub use introspection::*;
 pub use signal::{
-    ClockExtensions, InputSignal, Masked, OutputSignal, ReadableSignal, Signal, SignalData,
-    SignalSubscribers, WritableSignal,
+    ClockExtensions, DisplayDebug, DisplayUnit, InputSignal, Masked, OutputSignal, ReadableSignal,
+    Signal, SignalData, SignalSubscribers, WritableSignal,
 };
 pub use simulation::*;
 pub use switchable::*;

@@ -32,6 +32,7 @@ mod tests {
     use crate::simulation_utils::{ClockGenerator, ClockGeneratorBuilder};
     use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
     use std::cell::RefCell;
+    use std::fmt::Display;
     use std::rc::Rc;
     use std::time::Duration;
     use crate::test_utils::create_test_simulation;
@@ -63,8 +64,9 @@ mod tests {
             Some(num & (1 << index) != 0)            
         }
 
-        fn text_description(&self) -> Option<String> {
-            Some(format!("{:?}", self))
+        fn description(&self) -> Option<impl Display> {
+            let disp: DisplayDebug<Self> = self.into();
+            Some(disp)
         }
     }
 
