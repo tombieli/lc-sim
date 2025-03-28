@@ -6,6 +6,10 @@ use std::time::Duration;
 pub struct PrintIntrospector;
 
 impl IntrospectionListener for PrintIntrospector {
+    fn initializing_new_component(&mut self, path: &[&'static str]) {
+        println!("Initializing component: {:?}", path);
+    }
+
     fn new_component_initialized(&mut self, path: &[&'static str]) {
         println!("Component initialized: {:?}", path);
     }
@@ -59,6 +63,10 @@ impl IntrospectionListener for PrintIntrospector {
 pub struct NopBlackBoxIntrospector;
 
 impl IntrospectionListener for NopBlackBoxIntrospector {
+    fn initializing_new_component(&mut self, path: &[&'static str]) {
+        black_box(path);
+    }
+
     fn new_component_initialized(&mut self, path: &[&'static str]) {
         black_box(path);
     }

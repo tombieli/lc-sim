@@ -182,6 +182,10 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 simulation_api: #prefix::SimulationApi<#component_lt>,
                 introspection_listener: Rc<RefCell<#introspection_listener_ident>>,
             ) {
+                {
+                    let mut introspection_listener = introspection_listener.borrow_mut();
+                    introspection_listener.initializing_new_component(simulation_api.get_current_context());
+                }
                 #signals_statements
                 #component_registrations
                 let mut introspection_listener = introspection_listener.borrow_mut();

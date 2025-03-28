@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 pub trait IntrospectionListener {
+    fn initializing_new_component(&mut self, path: &[&'static str]);
     fn new_component_initialized(&mut self, path: &[&'static str]);
     fn new_signal_created<T: SignalData, S: ReadableSignal<T>>(
         &mut self,
