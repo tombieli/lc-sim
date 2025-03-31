@@ -145,6 +145,7 @@ impl<T: SignalData> private::SignalStateBound<T, private::WriteMode> for Signal<
     }
 }
 
+#[derive(Clone)]
 pub struct InputSignal<T>
 where
     T: SignalData,
@@ -176,6 +177,16 @@ where
     }
 }
 
+impl<'a, T> From<&'a InputSignal<T>> for InputSignal<T>
+where
+    T: SignalData,
+{
+    fn from(value: &'a InputSignal<T>) -> Self {
+        value.clone()
+    }
+}
+
+#[derive(Clone)]
 pub struct OutputSignal<T>
 where
     T: SignalData,
@@ -195,6 +206,15 @@ where
 {
     fn from(value: &'a Signal<T>) -> Self {
         value.as_output()
+    }
+}
+
+impl<'a, T> From<&'a OutputSignal<T>> for OutputSignal<T>
+where
+    T: SignalData,
+{
+    fn from(value: &'a OutputSignal<T>) -> Self {
+        value.clone()
     }
 }
 
