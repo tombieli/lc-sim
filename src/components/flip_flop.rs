@@ -43,6 +43,7 @@ mod tests {
         Empty,
         Test1,
         Test2,
+        #[allow(unused)]
         Test3,
     }
     
