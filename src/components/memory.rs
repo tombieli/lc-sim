@@ -7,24 +7,22 @@ use std::rc::Rc;
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(memory_process)]
 pub struct Memory<
-    const S: usize,
     A: Into<usize> + Default + SignalData,
     D: Default + SignalData,
+    DC: AsRef<[D]> + AsMut<[D]> + Default
 > {
     clk_i: InputSignal<bool>,
     rst_i: InputSignal<bool>,
     adr_i: InputSignal<A>,
     data_i: InputSignal<D>,
     write_enable_i: InputSignal<bool>,
-    #[init(
-        std::array::from_fn(|_| Default::default())
-    )]
-    content: [D; S],
+
+    content: DC,
     data_o: OutputSignal<D>,
 }
 
-impl<const S: usize, A: Into<usize> + Default + SignalData, D: Default + SignalData>
-    Memory<S, A, D>
+impl<A: Into<usize> + Default + SignalData, D: Default + SignalData, DC: AsRef<[D]> + AsMut<[D]> + Default>
+    Memory<A, D, DC>
 {
     #[process(clk_i, rst_i)]
     fn memory_process(component: Rc<RefCell<Self>>) {
@@ -32,8 +30,9 @@ impl<const S: usize, A: Into<usize> + Default + SignalData, D: Default + SignalD
             component.borrow().data_o.assign(&D::default());
         } else if component.borrow().clk_i.rising_edge() {
             let adr = component.borrow().adr_i.get().into();
+            let size = component.borrow().content.as_ref().len();
 
-            if adr >= S {
+            if adr >= size {
                 //Quite bad, show warning in the future
                 component.borrow().data_o.assign(&D::default());
                 return;
@@ -42,11 +41,15 @@ impl<const S: usize, A: Into<usize> + Default + SignalData, D: Default + SignalD
             if component.borrow().write_enable_i.get() {
                 let mut component = component.borrow_mut();
                 let data = component.data_i.get();
-                component.content[adr] = data;
+                let dc = component.content.as_mut();
+                dc[adr] = data;
             }
 
-            let data = &component.borrow().content[adr];
-            component.borrow().data_o.assign(data);
+            let component = component.borrow();
+            let dc = component.content.as_ref();
+            
+            let data = &dc[adr];
+            component.data_o.assign(data);
         }
     }
 }
@@ -111,7 +114,7 @@ mod tests {
             write_enable_i => write_enable,
             data_o => output
         )]
-        memory: Rc<RefCell<Memory<5, u8, TestState>>>,
+        memory: Rc<RefCell<Memory<u8, TestState, [TestState; 5]>>>,
         #[component(
             clk => clk
         )]
