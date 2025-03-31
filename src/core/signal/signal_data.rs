@@ -252,4 +252,18 @@ mod tests {
 
         assert_eq!(bits, [false, false, true]);
     }
+    
+    #[test]
+    fn test_option() {
+        let cases = [
+            (None, [false, false]),
+            (Some(false), [false, true]),
+            (Some(true), [true, true]),
+        ];
+        
+        for (input, expected) in cases {
+            let result = input.bit_iter().collect::<Vec<_>>();
+            assert_eq!(&result[..], &expected);
+        }
+    }
 }
