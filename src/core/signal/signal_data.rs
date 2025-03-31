@@ -154,7 +154,7 @@ impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8
 impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8, t9: T9), E}
 
 #[derive(Clone, PartialEq)]
-pub struct Masked<T: SignalData, const N: usize, const OFF: usize = 0> (T);
+pub struct Masked<T: SignalData, const N: usize, const OFF: usize = 0> (pub T);
 
 impl<T: SignalData, const N: usize, const OFF: usize> Masked<T, N, OFF> {
     const OK: () = assert!(T::WIDTH >= OFF + N);
@@ -252,7 +252,7 @@ mod tests {
 
         assert_eq!(bits, [false, false, true]);
     }
-    
+
     #[test]
     fn test_option() {
         let cases = [
@@ -260,7 +260,7 @@ mod tests {
             (Some(false), [false, true]),
             (Some(true), [true, true]),
         ];
-        
+
         for (input, expected) in cases {
             let result = input.bit_iter().collect::<Vec<_>>();
             assert_eq!(&result[..], &expected);
