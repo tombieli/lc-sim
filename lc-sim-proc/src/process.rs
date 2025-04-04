@@ -2,23 +2,60 @@ use super::lc_sim_core_prefix;
 use crate::utils::lc_sim_prefix;
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span};
-use quote::quote;
+use quote::{ToTokens, quote};
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{
-    Block, Expr, FnArg, GenericArgument, GenericParam, Generics, ImplItemFn, Lifetime,
-    LifetimeParam, Pat, PatIdent, PatType, PathArguments, PathSegment, QSelf, Signature, Token,
-    Type, TypePath, parse_macro_input, parse_quote,
-};
+use syn::token::Bracket;
+use syn::*;
+
+struct RangeIndexExpr {
+    ident: Ident,
+    bracket_token: Bracket,
+    range_expr: ExprRange,
+}
+
+impl ToTokens for RangeIndexExpr {
+    fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
+        self.ident.to_tokens(tokens);
+        self.bracket_token
+            .surround(tokens, |t| self.range_expr.to_tokens(t));
+    }
+}
+
+enum SensitivityExpr {
+    Single(Ident),
+    RangeIndex(RangeIndexExpr),
+}
+
+impl Parse for SensitivityExpr {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let ident: Ident = input.parse()?;
+        if input.peek(token::Bracket) {
+            let content;
+            let bracket_token = bracketed!(content in input);
+            let range_expr = content.parse()?;
+
+            Ok(SensitivityExpr::RangeIndex(RangeIndexExpr {
+                ident,
+                bracket_token,
+                range_expr,
+            }))
+        } else {
+            Ok(SensitivityExpr::Single(ident))
+        }
+    }
+}
 
 struct SensitivityList {
-    signals: Punctuated<Ident, Token![,]>,
+    sensitivity_exprs: Punctuated<SensitivityExpr, Token![,]>,
 }
 
 impl Parse for SensitivityList {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let signals = input.call(Punctuated::<Ident, Token![,]>::parse_separated_nonempty)?;
-        Ok(Self { signals })
+        let signals = input.call(Punctuated::<_, _>::parse_separated_nonempty)?;
+        Ok(Self {
+            sensitivity_exprs: signals,
+        })
     }
 }
 
@@ -134,13 +171,36 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         .expect("Component arg name should be obtainable");
 
     let wait_list: Punctuated<Expr, Token![,]> = sensitivity_list
-        .signals
-        .into_iter()
+        .sensitivity_exprs
+        .iter()
+        .filter_map(|expr| match expr {
+            SensitivityExpr::Single(sn) => Some(sn),
+            _ => None,
+        })
         .map(|sn| {
-            let res: Expr = parse_quote! { rc_cloned.borrow().#sn };
+            let res: Expr = parse_quote! { #base_prefix :: core::ReadableSignal::subscribers (& rc_cloned.borrow().#sn) };
             res
         })
         .collect();
+
+    let chains: Punctuated<ExprCall, Token![.]> = sensitivity_list
+        .sensitivity_exprs
+        .into_iter()
+        .filter_map(|expr| match expr {
+            SensitivityExpr::RangeIndex(rexp) => Some(rexp),
+            _ => None,
+        })
+        .map(|rexpr| {
+            let res: ExprCall = parse_quote! { chain( #base_prefix :: core::ReadableSignalsIterable::subscribers( & rc_cloned.borrow().#rexpr )) };
+            res
+        })
+        .collect();
+
+    let first_dot: Option<Token![.]> = if !chains.is_empty() {
+        Some(Default::default())
+    } else {
+        None
+    };
 
     let base_block = &function.block;
     let refined_block: Block = parse_quote! {
@@ -148,7 +208,9 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             loop {
                 {
                     let rc_cloned = #component_arg_name.clone();
-                    let f = #base_prefix :: wait_for_event_on_any!(#wait_list);
+                    let f = #base_prefix :: core::SignalSubscribers::wait_for_event_on_any(
+                        [#wait_list].into_iter() #first_dot #chains
+                    );
                     f.await
                 }
                 #base_block

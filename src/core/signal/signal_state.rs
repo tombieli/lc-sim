@@ -1,11 +1,12 @@
+use crate::core::signal::SignalData;
 use crate::core::WaitCallbackState;
 use crate::core::{Switchable, WaitFuture};
+use std::borrow::Borrow;
 use std::cell::{Ref, RefCell};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
 };
-use crate::core::signal::SignalData;
 
 #[derive(Default)]
 pub struct SignalSubscribers(RefCell<VecDeque<Arc<Mutex<WaitCallbackState>>>>);
@@ -15,11 +16,16 @@ impl SignalSubscribers {
         self.0.borrow_mut().push_back(state);
     }
 
-    pub fn wait_for_event_on_any(
-        signal_subscribers: &[&SignalSubscribers],
-    ) -> impl Future<Output = ()> + use<> {
+    pub fn wait_for_event_on_any<
+        'a,
+        SSR: Borrow<&'a SignalSubscribers>,
+        I: IntoIterator<Item = SSR>,
+    >(
+        signal_subscribers: I,
+    ) -> WaitFuture {
         let future = WaitFuture::default();
         for s in signal_subscribers {
+            let s = s.borrow();
             s.add(future.state().clone());
         }
 

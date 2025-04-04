@@ -24,3 +24,12 @@ pub trait ReadableSignal<T> {
 pub trait WritableSignal<T> {
     fn assign(&self, next: &T);
 }
+
+
+pub trait ReadableSignalsIterable<'a, T: 'a,S: ReadableSignal<T> + 'a>: IntoIterator<Item=&'a S> + Sized {
+    fn subscribers(self) -> impl Iterator<Item=&'a SignalSubscribers> {
+        self.into_iter().map(|s| s.subscribers())
+    }
+}
+
+impl<'a, T: 'a,S: ReadableSignal<T> + 'a, II: IntoIterator<Item=&'a S> + Sized> ReadableSignalsIterable<'a, T,S> for II {}

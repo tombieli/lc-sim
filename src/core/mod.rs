@@ -15,7 +15,7 @@ pub use component::*;
 pub use introspection::*;
 pub use signal::{
     ClockExtensions, DisplayDebug, DisplayUnit, InputSignal, Masked, OutputSignal, ReadableSignal,
-    Signal, SignalData, SignalSubscribers, WritableSignal,
+    ReadableSignalsIterable, Signal, SignalData, SignalSubscribers, WritableSignal,
 };
 pub use simulation::*;
 pub use switchable::*;

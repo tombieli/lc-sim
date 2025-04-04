@@ -19,45 +19,28 @@ pub struct Multiplexer<
 impl<const S: usize, A: Into<usize> + Default + SignalData, T: Default + SignalData>
     Multiplexer<S, A, T>
 {
-    async fn multiplexer_process<'a>(
-        component: Rc<RefCell<Self>>,
-        _simulation_api: SimulationApi<'a>,
-    ) {
-        loop {
-            {
-                let f;
-                {
-                    let component = component.borrow();
-                    let mut inputs_subs = vec![component.adr_i.subscribers()];
-                    for data_signal in &component.data_i {
-                        inputs_subs.push(data_signal.subscribers());
-                    }
-                    f = SignalSubscribers::wait_for_event_on_any(&inputs_subs[..]);
-                }
-                f.await;
-            }
+    #[process(adr_i, data_i[..])]
+    fn multiplexer_process(component: Rc<RefCell<Self>>) {
+        let component = component.borrow();
+        let adr = component.adr_i.get().into();
 
-            let component = component.borrow();
-            let adr = component.adr_i.get().into();
-
-            if adr >= S {
-                //Problem :/
-                component.data_o.assign(&Default::default());
-                return;
-            }
-
-            let data = component.data_i[adr].current_ref();
-
-            component.data_o.assign(&data);
+        if adr >= S {
+            //Problem :/
+            component.data_o.assign(&Default::default());
+            return;
         }
+
+        let data = component.data_i[adr].current_ref();
+
+        component.data_o.assign(&data);
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
-    use std::{cell::RefCell, rc::Rc, time::Duration};
     use crate::test_utils::create_test_simulation;
+    use std::{cell::RefCell, rc::Rc, time::Duration};
 
     #[derive(Switchable, Component, Buildable)]
     #[cfg_attr(feature = "introspection", derive(Introspectable))]
@@ -110,12 +93,14 @@ mod test {
 
             simulation_api.wait(interval).await;
 
+            component.borrow().i2.assign(&10);
+
+            simulation_api.wait(interval).await;
+
             component.borrow().adr.assign(&3);
         }
     }
 
-
-    
     #[async_std::test]
     async fn test() {
         let interval = Duration::from_micros(10);
@@ -134,6 +119,10 @@ mod test {
         sim.run_simulation_for(interval).await;
 
         assert_eq!(sim.main_component_ref().output.get(), 5);
+
+        sim.run_simulation_for(interval).await;
+
+        assert_eq!(sim.main_component_ref().output.get(), 10);
 
         sim.run_simulation_for(interval).await;
 
