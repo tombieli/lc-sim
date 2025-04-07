@@ -24,7 +24,7 @@ pub fn derive_component(item: TokenStream) -> TokenStream {
     derive_component_impl(item)
 }
 
-#[proc_macro_derive(Buildable, attributes(signal, component, init, input, output))]
+#[proc_macro_derive(Buildable, attributes(signal, component, init, input, output, parameters))]
 pub fn derive_buildable(item: TokenStream) -> TokenStream {
     derive_buildable_impl(item)
 }

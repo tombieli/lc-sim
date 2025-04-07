@@ -13,8 +13,8 @@ use syn::{
 };
 use syn::{
     parse_macro_input, parse_quote, Data, DeriveInput, Expr, Field, FieldMutability, Fields,
-    FieldsNamed, GenericArgument, GenericParam, ItemStruct, PathArguments, PathSegment, QSelf, Token, Type,
-    TypePath, Visibility,
+    FieldsNamed, GenericArgument, GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf,
+    Token, Type, TypePath, Visibility,
 };
 use syn::{punctuated::Punctuated, token};
 
@@ -118,7 +118,33 @@ impl Parse for SignalBind {
     }
 }
 
-struct BindingInfo(Punctuated<SignalBind, Token![,]>);
+#[allow(unused)]
+struct ParamBind(Ident, Token![:], Token![=], Expr);
+
+enum Bind {
+    Signal(SignalBind),
+    Param(ParamBind),
+}
+
+impl Parse for Bind {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let left = input.parse()?;
+
+        if input.peek(token::FatArrow) {
+            let arrow = input.parse()?;
+            let right = input.parse()?;
+
+            Ok(Self::Signal(SignalBind(left, arrow, right)))
+        } else {
+            let colon = input.parse()?;
+            let eq = input.parse()?;
+            let expr = input.parse()?;
+            Ok(Self::Param(ParamBind(left, colon, eq, expr)))
+        }
+    }
+}
+
+struct BindingInfo(Punctuated<Bind, Token![,]>);
 
 impl Parse for BindingInfo {
     fn parse(input: ParseStream) -> syn::Result<Self> {
@@ -183,12 +209,20 @@ fn component_build_expression(
     let mut bindings = TokenStream2::new();
 
     for binding in binding_info.0.iter() {
-        let left = &binding.0;
-        let bind_impl = binding.2.implement_bind();
+        match binding {
+            Bind::Signal(SignalBind(left, _, right)) => {
+                let bind_impl = right.implement_bind();
 
-        bindings.extend(quote! {
-            #left: #bind_impl,
-        });
+                bindings.extend(quote! {
+                    #left: #bind_impl,
+                });
+            }
+            Bind::Param(ParamBind(left, _, _, right)) => {
+                bindings.extend(quote! {
+                    #left: { #right },
+                });
+            }
+        }
     }
 
     quote! {
@@ -197,6 +231,23 @@ fn component_build_expression(
             _phantom: Default::default(),
         }.build()));
     }
+}
+
+#[derive(thiserror::Error, Debug)]
+enum Error {
+    #[error("Syntax error: {0}")]
+    SynError(#[from] syn::Error),
+    #[error("{0}")]
+    Other(String),
+}
+
+fn parse_fields(ps: ParseStream) -> syn::Result<Punctuated<Field, Token![,]>> {
+    Punctuated::parse_terminated_with(ps, Field::parse_named)
+}
+
+fn extract_param_field_from_meta_list(list: &MetaList) -> Result<Vec<Field>, Error> {
+    let punctuated: Punctuated<Field, Token![,]> = list.parse_args_with(parse_fields)?;
+    Ok(punctuated.into_iter().collect())
 }
 
 pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
@@ -210,6 +261,24 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             let msg = format!(
                 "{ty_name} is not a struct. Only structs are supported for automatic Buildable derivation."
             );
+            return TokenStream::from(quote! {
+                compile_error!(#msg)
+            });
+        }
+    };
+
+    let params_res: Result<Vec<_>, Error> = input.attrs.iter()
+        .filter(|a| a.path().is_ident("parameters"))
+        .map(|a| match &a.meta {
+            Meta::List(list) => extract_param_field_from_meta_list(list),
+            _ => Err(Error::Other("Please specify attribute in form #[parameters( ident1: Type1, ident2: Type2, ...)]".to_owned()))
+        })
+        .collect();
+
+    let parameters: Vec<Field> = match params_res {
+        Ok(v) => v.into_iter().flat_map(|v| v.into_iter()).collect(),
+        Err(e) => {
+            let msg = e.to_string();
             return TokenStream::from(quote! {
                 compile_error!(#msg)
             });
@@ -241,6 +310,17 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
         fields_rebind.extend(quote! {
+            let #f_name = self.#f_name;
+        })
+    }
+
+    for (no, f) in parameters.iter().enumerate() {
+        let f_name = f
+            .ident
+            .clone()
+            .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
+        fields_rebind.extend(quote! {
+            #[allow(unused)]
             let #f_name = self.#f_name;
         })
     }
@@ -300,38 +380,56 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
 
     let builder_name = Ident::new(&format!("{}Builder", ty_name), Span::call_site());
 
-    let mut builder_fields: Vec<_> = inputs_and_outputs
+    let mut builder_fields: Vec<(Field, bool)> = inputs_and_outputs
         .iter()
-        .map(|(_, f)| Field {
-            vis: Visibility::Public(Default::default()),
-            ..Field::clone(f)
+        .map(|(_, f)| {
+            (
+                Field {
+                    vis: Visibility::Public(Default::default()),
+                    ..Field::clone(f)
+                },
+                true,
+            )
         })
         .collect();
 
+    builder_fields.extend(parameters.iter().map(|f| {
+        (
+            Field {
+                vis: Visibility::Public(Default::default()),
+                ..Field::clone(f)
+            },
+            false,
+        )
+    }));
+
     let (impl_gen, type_gen, where_c) = input.generics.split_for_impl();
 
-    builder_fields.push(Field {
-        attrs: vec![],
-        vis: Visibility::Public(Default::default()),
-        mutability: FieldMutability::None,
-        ident: Ident::new("_phantom", Span::call_site()).into(),
-        colon_token: None,
-        ty: create_phantom_data_type(input.generics.params.iter().filter_map(|g| {
-            match g {
-                GenericParam::Type(t) => Type::Path(TypePath {
-                    qself: None,
-                    path: t.ident.clone().into(),
-                })
-                .into(),
-                _ => None,
-            }
-        })),
-    });
+    builder_fields.push((
+        Field {
+            attrs: vec![],
+            vis: Visibility::Public(Default::default()),
+            mutability: FieldMutability::None,
+            ident: Ident::new("_phantom", Span::call_site()).into(),
+            colon_token: None,
+            ty: create_phantom_data_type(input.generics.params.iter().filter_map(|g| {
+                match g {
+                    GenericParam::Type(t) => Type::Path(TypePath {
+                        qself: None,
+                        path: t.ident.clone().into(),
+                    })
+                    .into(),
+                    _ => None,
+                }
+            })),
+        },
+        false,
+    ));
 
     let fields_def = match data.fields {
         Fields::Named(_) => Fields::Named(FieldsNamed {
             brace_token: Default::default(),
-            named: Punctuated::from_iter(builder_fields.iter().map(|orig| Field {
+            named: Punctuated::from_iter(builder_fields.iter().map(|(orig, _)| Field {
                 attrs: vec![],
                 ..orig.clone()
             })),
@@ -401,11 +499,12 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     }
 
-    for field in builder_fields {
-        if let Some(ident) = field.ident {
-            if ident == "_phantom" {
-                continue;
-            }
+    for field in builder_fields
+        .iter()
+        .filter(|(_, from_base)| *from_base)
+        .map(|(f, _)| f)
+    {
+        if let Some(ident) = &field.ident {
             fields_assigment.extend(quote! {
                 #ident,
             })
@@ -427,7 +526,7 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         })
     }
 
-    let default_impl = if inputs_and_outputs.is_empty() {
+    let default_impl = if inputs_and_outputs.is_empty() && parameters.is_empty() {
         quote! {
             #[automatically_derived]
             impl #impl_gen Default for #ty_name #type_gen #where_c {

@@ -22,6 +22,10 @@ path = "tests/expand/simple_switchable.rs"
 name = "custom_filp_flop"
 path = "tests/expand/custom_filp_flop.rs"
 
+[[test]]
+name = "parametrized_component"
+path = "tests/expand/parametrized_component.rs"
+
 [dependencies]
 syn = { version = "2.0", features = ["full"] }
 quote = "1.0"

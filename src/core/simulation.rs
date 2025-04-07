@@ -13,7 +13,7 @@ use std::time::Duration;
 #[cfg(feature = "introspection")]
 use crate::core::{Introspectable, IntrospectionListener};
 
-pub struct Simulation<'a, C: Component<'a> + Default + 'a> {
+pub struct Simulation<'a, C: Component<'a> + 'a> {
     ready_queue: Receiver<TaskId>,
     wait_queue: Receiver<(Duration, Arc<Mutex<WaitCallbackState>>)>,
     wake_sender: WakeSender,
@@ -27,12 +27,28 @@ pub struct Simulation<'a, C: Component<'a> + Default + 'a> {
 
 impl<'a, C: Component<'a> + Default + 'a> Default for Simulation<'a, C> {
     fn default() -> Self {
-        Self::new()
+        Self::new_with_component(C::default())
     }
 }
 
 impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
-    fn constr() -> Self {
+    
+    pub fn new() -> Self {
+        Self::default()
+    }
+    
+    #[cfg(feature = "introspection")]
+    pub fn new_with_introspection<I>(introspection_listener: Rc<RefCell<I>>) -> Self
+    where
+        C: Introspectable<'a, I>,
+        I: IntrospectionListener,
+    {
+        Self::new_with_component_and_introspection(C::default(), introspection_listener)
+    }
+}
+
+impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
+    fn constr(component: C) -> Self {
         let (wake_sender, ready_queue) = channel();
         let (wait_sender, wait_queue) = channel();
 
@@ -43,7 +59,7 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
             wait_queue,
             time_elapsed: Default::default(),
             time_points: RefCell::new(BTreeMap::new()),
-            main_component: Rc::new(RefCell::new(C::default())),
+            main_component: Rc::new(RefCell::new(component)),
             tasks: Rc::new(RefCell::new(HashMap::new())),
             id_provider: Rc::new(AtomicUsize::default()),
         }
@@ -59,20 +75,20 @@ impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
         )
     }
 
-    pub fn new() -> Self {
-        let ret = Self::constr();
+    pub fn new_with_component(component: C) -> Self {
+        let ret = Self::constr(component);
         ret.init_component(ret.sim_api());
         ret.enqueue_tasks();
         ret
     }
 
     #[cfg(feature = "introspection")]
-    pub fn new_with_introspection<I>(introspection_listener: Rc<RefCell<I>>) -> Self
+    pub fn new_with_component_and_introspection<I>(component: C, introspection_listener: Rc<RefCell<I>>) -> Self
     where
         C: Introspectable<'a, I>,
         I: IntrospectionListener,
     {
-        let ret = Self::constr();
+        let ret = Self::constr(component);
         let simulation_api = ret.sim_api();
         ret.init_component(simulation_api.clone());
         ret.init_introspection(simulation_api, introspection_listener);
@@ -398,7 +414,7 @@ mod tests {
             }
         }
 
-        let mut simulation = Simulation::<TestBench>::new();
+        let mut simulation = Simulation::<TestBench>::default();
 
         simulation
             .run_simulation_for(Duration::from_millis(1))
