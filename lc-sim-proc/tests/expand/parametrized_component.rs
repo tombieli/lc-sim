@@ -1,17 +1,25 @@
+use lc_sim::core::*;
+use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
-use lc_sim::core::{Builder, InputSignal, OutputSignal, Signal};
-use lc_sim_proc::{Buildable, Component, Switchable};
 
-#[derive(Switchable, Component, Buildable)]
+fn vec_init<T, F: Fn() -> T>(size: usize, f: F) -> Vec<T> {
+    let mut ret = vec![];
+    ret.resize_with(size, f);
+    ret
+}
+
+#[derive(Switchable, Component, Buildable, Introspectable)]
 #[parameters(
   mem_size: usize
 )]
+#[allow(unused)]
 struct SimpleRom {
     clk_i: InputSignal<bool>,
-    #[init(vec![0; mem_size])]
-    state: Vec<u8>,
+    #[init(vec_init(mem_size, Default::default))]
+    #[signal]
+    state: Vec<Signal<u8>>,
     out_o: OutputSignal<u8>,
 }
 
@@ -19,13 +27,14 @@ struct SimpleRom {
 fn test_simple_rom() {
     let clk = Signal::default();
     let out = Signal::default();
-    let sut = SimpleRomBuilder{
+    let sut = SimpleRomBuilder {
         clk_i: clk.as_input(),
         out_o: out.as_output(),
         mem_size: 5,
-        _phantom: PhantomData
-    }.build();
-    
+        _phantom: PhantomData,
+    }
+    .build();
+
     assert_eq!(sut.state.len(), 5);
 }
 
@@ -53,10 +62,11 @@ struct WrappedRom {
 
 #[test]
 fn test_wrapped() {
-    let sut = WrappedRomBuilder{
-        param: WrappedParameter{size:5},
-        _phantom: PhantomData
-    }.build();
+    let sut = WrappedRomBuilder {
+        param: WrappedParameter { size: 5 },
+        _phantom: PhantomData,
+    }
+    .build();
 
     assert_eq!(sut.rom.borrow().state.len(), 5);
 }

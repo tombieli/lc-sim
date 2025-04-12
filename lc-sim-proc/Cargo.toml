@@ -35,5 +35,5 @@ proc-macro-crate = "3.2.0"
 
 [dev-dependencies]
 macrotest = "1"
-lc-sim = { path = ".." }
+lc-sim = { path = "..", features = ["introspection"] }
 async-std = { version = "1.13.0", features = ["attributes"] }
