@@ -1,15 +1,18 @@
 use crate::core::*;
-use lc_sim_proc::{Buildable, Component, Switchable, process, Introspectable};
+use lc_sim_proc::{Buildable, Component, Introspectable, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(memory_process)]
+#[parameters(
+    data_carrier: DC
+)]
 pub struct Memory<
     A: Into<usize> + Default + SignalData,
     D: Default + SignalData,
-    DC: AsRef<[D]> + AsMut<[D]> + Default
+    DC: AsRef<[D]> + AsMut<[D]>,
 > {
     clk_i: InputSignal<bool>,
     rst_i: InputSignal<bool>,
@@ -17,11 +20,12 @@ pub struct Memory<
     data_i: InputSignal<D>,
     write_enable_i: InputSignal<bool>,
 
+    #[init(data_carrier)]
     content: DC,
     data_o: OutputSignal<D>,
 }
 
-impl<A: Into<usize> + Default + SignalData, D: Default + SignalData, DC: AsRef<[D]> + AsMut<[D]> + Default>
+impl<A: Into<usize> + Default + SignalData, D: Default + SignalData, DC: AsRef<[D]> + AsMut<[D]>>
     Memory<A, D, DC>
 {
     #[process(clk_i, rst_i)]
@@ -47,7 +51,7 @@ impl<A: Into<usize> + Default + SignalData, D: Default + SignalData, DC: AsRef<[
 
             let component = component.borrow();
             let dc = component.content.as_ref();
-            
+
             let data = &dc[adr];
             component.data_o.assign(data);
         }
@@ -59,25 +63,25 @@ mod tests {
     use crate::components::*;
     use crate::core::*;
     use crate::simulation_utils::*;
+    use crate::test_utils::create_test_simulation;
     use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
     use std::cell::RefCell;
     use std::fmt::Display;
     use std::rc::Rc;
     use std::time::Duration;
-    use crate::test_utils::create_test_simulation;
 
     #[derive(Default, Clone, PartialEq, Debug)]
     enum TestState {
         #[default]
         Empty,
-        Test(u8)
+        Test(u8),
     }
-    
+
     impl SignalData for TestState {
         const WIDTH: usize = 1 + u8::WIDTH;
 
         fn get_bit(&self, index: usize) -> Option<bool> {
-            let bits_t: (_, Masked<u8,1>) = match self { 
+            let bits_t: (_, Masked<u8, 1>) = match self {
                 TestState::Empty => (0, 0.into()),
                 TestState::Test(n) => (n.clone(), 1.into()),
             };
@@ -89,7 +93,7 @@ mod tests {
             Some(disp)
         }
     }
-    
+
     #[derive(Switchable, Component, Buildable)]
     #[cfg_attr(feature = "introspection", derive(Introspectable))]
     #[processes(test_bench_process)]
@@ -112,7 +116,8 @@ mod tests {
             adr_i => adr,
             data_i => input,
             write_enable_i => write_enable,
-            data_o => output
+            data_o => output,
+            data_carrier := Default::default()
         )]
         memory: Rc<RefCell<Memory<u8, TestState, [TestState; 5]>>>,
         #[component(
