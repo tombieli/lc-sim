@@ -2,12 +2,12 @@ use crate::utils::{is_component_field, is_input_signal, is_signal_field, lc_sim_
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span, TokenStream as TokenStream2};
 use quote::quote;
-use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{
-    parse_macro_input, Data, DeriveInput, GenericParam, Lifetime, LifetimeParam, Path, PathSegment, Token,
-    TraitBound, TraitBoundModifier, Type, TypeParam, TypeParamBound,
+    Data, DeriveInput, GenericParam, Lifetime, LifetimeParam, Path, PathSegment, Token, TraitBound,
+    TraitBoundModifier, Type, TypeParam, TypeParamBound, parse_macro_input,
 };
+use syn::{TypePath, punctuated::Punctuated};
 
 pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
@@ -90,7 +90,15 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
             .unwrap_or_else(|| Ident::new(&format!("{no}"), field.ty.span()));
         let f_name_str = f_name.to_string();
 
-        if let Type::Array(_) = &field.ty {
+        let is_array_type = match &field.ty {
+            Type::Array(_) => true,
+            Type::Path(TypePath { path, .. }) if path.segments.iter().any(|s| s.ident == "Vec") => {
+                true
+            }
+            _ => false,
+        };
+
+        if is_array_type {
             signal_registrations.extend(quote! {
                 for (no, s) in component.#f_name.iter().enumerate() {
                     introspection_listener.new_signal_created(
@@ -180,7 +188,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
             fn register_introspection(
                 component: std::rc::Rc<std::cell::RefCell<Self>>,
                 simulation_api: #prefix::SimulationApi<#component_lt>,
-                introspection_listener: Rc<RefCell<#introspection_listener_ident>>,
+                introspection_listener: std::rc::Rc<std::cell::RefCell<#introspection_listener_ident>>,
             ) {
                 {
                     let mut introspection_listener = introspection_listener.borrow_mut();

@@ -5,16 +5,16 @@ use crate::utils::{
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
-use quote::{quote, quote_spanned, ToTokens};
+use quote::{ToTokens, quote, quote_spanned};
+use syn::{
+    Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
+    GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf, Token, Type,
+    TypePath, Visibility, parse_macro_input, parse_quote,
+};
 use syn::{bracketed, spanned::Spanned};
 use syn::{
     parse::{Parse, ParseStream},
     token::Bracket,
-};
-use syn::{
-    parse_macro_input, parse_quote, Data, DeriveInput, Expr, Field, FieldMutability, Fields,
-    FieldsNamed, GenericArgument, GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf,
-    Token, Type, TypePath, Visibility,
 };
 use syn::{punctuated::Punctuated, token};
 
@@ -335,9 +335,25 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
 
         let ty = &f.ty;
 
-        signal_creation_statements.extend(quote! {
-            let #f_name: #ty =  Default::default();
-        });
+        let init_expr_res = f
+            .attrs
+            .iter()
+            .find(|attr| attr.path().is_ident("init"))
+            .map_or_else(
+                || Ok(parse_quote!(Default::default())),
+                |attr| attr.parse_args::<Expr>(),
+            );
+        match init_expr_res {
+            Ok(init_expr) => signal_creation_statements.extend(quote! {
+                let #f_name: #ty = { #init_expr };
+            }),
+            Err(e) => {
+                let msg = format!("{e}");
+                return TokenStream::from(quote_spanned! { e.span() =>
+                    compile_error!(#msg)
+                });
+            }
+        }
     }
 
     let mut components_bindings = vec![];
