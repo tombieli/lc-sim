@@ -43,7 +43,7 @@ struct WrappedParameter {
     size: usize,
 }
 
-#[derive(Switchable, Component, Buildable)]
+#[derive(Switchable, Component, Buildable, Introspectable)]
 #[parameters(
   param: WrappedParameter
 )]
