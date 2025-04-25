@@ -148,7 +148,7 @@ struct BindingInfo(Punctuated<Bind, Token![,]>);
 
 impl Parse for BindingInfo {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let binding_info = input.call(Punctuated::<_, _>::parse_separated_nonempty)?;
+        let binding_info = input.call(Punctuated::<_, _>::parse_terminated)?;
 
         Ok(Self(binding_info))
     }
@@ -166,7 +166,7 @@ enum ExtractComponentInfoError {
 
 fn extract_component_info(
     field: &Field,
-) -> Result<(TypePath, BindingInfo), ExtractComponentInfoError> {
+) -> Result<(Span, TypePath, BindingInfo), ExtractComponentInfoError> {
     let component_attr = field
         .attrs
         .iter()
@@ -193,17 +193,18 @@ fn extract_component_info(
         ExtractComponentInfoError::BadType(format!("{}", field.ty.clone().into_token_stream()))
     })?;
 
-    Ok((ty, binding_info))
+    Ok((component_attr.span(), ty, binding_info))
 }
 
 fn component_build_expression(
     component_name: &Ident,
+    span: &Span,
     ty: &TypePath,
     binding_info: &BindingInfo,
 ) -> TokenStream2 {
     let builder_name = Ident::new(
         &format!("{}Builder", ty.path.segments.last().unwrap().ident),
-        Span::call_site(),
+        span.clone(),
     );
 
     let mut bindings = TokenStream2::new();
@@ -225,7 +226,7 @@ fn component_build_expression(
         }
     }
 
-    quote! {
+    quote_spanned! { span.clone() =>
         let #component_name = Rc::new(RefCell::new( #builder_name {
             #bindings
             _phantom: Default::default(),
@@ -364,7 +365,7 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
 
-        let (ty, binding_info) = match extract_component_info(f) {
+        let (span, ty, binding_info) = match extract_component_info(f) {
             Ok(r) => r,
             Err(e) => {
                 let msg = format!("Cannot process field \"{f_name}\" due to error: {e}");
@@ -380,18 +381,18 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             }
         };
 
-        components_bindings.push((no, f, ty, binding_info));
+        components_bindings.push((no, f, span, ty, binding_info));
     }
 
     let mut component_creation_statements = TokenStream2::new();
 
-    for (no, f, ty, binding_info) in &components_bindings {
+    for (no, f, span, ty, binding_info) in &components_bindings {
         let f_name = f
             .ident
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
 
-        component_creation_statements.extend(component_build_expression(&f_name, ty, binding_info));
+        component_creation_statements.extend(component_build_expression(&f_name, span, ty, binding_info));
     }
 
     let builder_name = Ident::new(&format!("{}Builder", ty_name), Span::call_site());
@@ -532,7 +533,7 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     }
 
-    for (no, field, _, _) in components_bindings {
+    for (no, field, _, _, _) in components_bindings {
         let f_name = field
             .ident
             .clone()
