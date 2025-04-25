@@ -1,7 +1,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use lc_sim_proc::{process, Buildable, Component, Introspectable, Switchable};
+use lc_sim_proc::{process, Buildable, Component, Switchable};
 use crate::core::{InputSignal, OutputSignal, ReadableSignal, SignalData, WritableSignal};
+
+#[cfg(feature = "introspection")]
+use lc_sim_proc::Introspectable;
 
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]

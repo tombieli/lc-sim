@@ -5,7 +5,9 @@ mod introspectors;
 pub use introspectors::*;
 
 use crate::core::*;
+#[cfg(feature = "introspection")]
 use std::cell::RefCell;
+#[cfg(feature = "introspection")]
 use std::rc::Rc;
 
 #[cfg(feature = "introspection")]

@@ -1,7 +1,10 @@
 use crate::core::*;
-use lc_sim_proc::{Buildable, Component, Switchable, process, Introspectable};
+use lc_sim_proc::{Buildable, Component, Switchable, process};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+#[cfg(feature = "introspection")]
+use lc_sim_proc::Introspectable;
 
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
@@ -30,12 +33,15 @@ mod tests {
     use crate::components::*;
     use crate::core::*;
     use crate::simulation_utils::{ClockGenerator, ClockGeneratorBuilder};
-    use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
+    use lc_sim_proc::{Buildable, Component, Switchable};
     use std::cell::RefCell;
     use std::fmt::Display;
     use std::rc::Rc;
     use std::time::Duration;
     use crate::test_utils::create_test_simulation;
+
+    #[cfg(feature = "introspection")]
+    use lc_sim_proc::Introspectable;
 
     #[derive(Default, Clone, PartialEq, Debug)]
     enum TestState {

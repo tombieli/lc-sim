@@ -1,8 +1,11 @@
 use crate::core::{OutputSignal, SimulationApi, WritableSignal};
-use lc_sim_proc::{Buildable, Component, Introspectable, Switchable};
+use lc_sim_proc::{Buildable, Component, Switchable};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
+
+#[cfg(feature = "introspection")]
+use lc_sim_proc::Introspectable;
 
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
