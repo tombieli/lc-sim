@@ -147,16 +147,16 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         (Lifetime::new("'a", Span::call_site()), true)
     };
 
-    let (component_arg, api_arg) = match *args.as_slice() {
+    let (component_arg, api_arg, api_used) = match *args.as_slice() {
         [
             ca @ FnArg::Typed(component_pat_type),
             aa @ FnArg::Typed(api_arg_type),
         ] if is_component_type_valid(component_pat_type) && is_api_arg_type_valid(api_arg_type) => {
-            (ca.clone(), aa.clone())
+            (ca.clone(), aa.clone(), true)
         }
         [ca @ FnArg::Typed(component_pat_type)] if is_component_type_valid(component_pat_type) => {
             let aa: FnArg = parse_quote! { _: #core_prefix :: SimulationApi<#lifetime> };
-            (ca.clone(), aa)
+            (ca.clone(), aa, false)
         }
         _ => {
             let msg = "Process function should have one of following signatures: fn some_process(component: Rc<RefCell<Self>>) or fn some_process(component: Rc<RefCell<Self>>, simulation_api: SimulationApi)";
@@ -202,7 +202,18 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         None
     };
 
-    let base_block = &function.block;
+    let internal_fun_name = Ident::new(&format!("___impl_{}", function.sig.ident),  Span::call_site());
+
+    let internal_fun_call: Stmt = if api_used {
+        let internal_fun_name = internal_fun_name.clone();
+        let api_arg_name = extract_component_arg_name(&api_arg)
+            .expect("Api arg name should be obtainable");
+        parse_quote!( Self::#internal_fun_name ( #component_arg_name.clone(), #api_arg_name.clone() ).await; )
+    } else {
+        let internal_fun_name = internal_fun_name.clone();
+        parse_quote!( Self::#internal_fun_name ( #component_arg_name.clone() ).await; )
+    };
+
     let refined_block: Block = parse_quote! {
         {
             loop {
@@ -213,7 +224,7 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     );
                     f.await
                 }
-                #base_block
+                #internal_fun_call
             }
         }
     };
@@ -231,29 +242,43 @@ pub fn process_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         None
     };
 
-    let result = ImplItemFn {
+    let base_fun = function.clone();
+    let base_sig = base_fun.sig.clone();
+
+    let refined_fun = ImplItemFn {
         attrs: vec![],
         sig: Signature {
-            asyncness: Some(async_token),
+            asyncness: Some(async_token.clone()),
             inputs: [component_arg, api_arg].into_iter().collect(),
             generics: Generics {
-                params: function
-                    .sig
+                params: base_sig
                     .generics
                     .params
                     .into_iter()
                     .chain(generic_ext)
                     .collect(),
-                ..function.sig.generics
+                ..base_sig.generics
             },
-            ..function.sig
+            ..base_sig
         },
         block: refined_block,
+        ..base_fun
+    };
+
+    let internal_fun = ImplItemFn {
+        attrs: vec![],
+        sig: Signature {
+            asyncness: Some(async_token),
+            ident: internal_fun_name,
+            ..function.sig
+        },
         ..function
     };
 
     let result_ts = quote! {
-        #result
+        #refined_fun
+
+        #internal_fun
     };
 
     result_ts.into()

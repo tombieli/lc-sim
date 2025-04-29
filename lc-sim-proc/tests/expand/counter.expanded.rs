@@ -72,17 +72,18 @@ impl Counter {
                 );
                 f.await
             }
+            Self::___impl_counter_process(component.clone()).await;
+        }
+    }
+    async fn ___impl_counter_process<'b>(component: Rc<RefCell<Self>>) {
+        let component = component.clone();
+        if component.borrow().clk_i.get() {
+            let that = component.borrow();
+            let new_value = that.state.get() + 1;
+            that.state.assign(&new_value);
             {
-                let component = component.clone();
-                if component.borrow().clk_i.get() {
-                    let that = component.borrow();
-                    let new_value = that.state.get() + 1;
-                    that.state.assign(&new_value);
-                    {
-                        ::std::io::_print(format_args!("Incr: {0}\n", new_value));
-                    };
-                }
-            }
+                ::std::io::_print(format_args!("Incr: {0}\n", new_value));
+            };
         }
     }
     async fn send_output<'a>(
@@ -102,16 +103,17 @@ impl Counter {
                 );
                 f.await
             }
+            Self::___impl_send_output(component.clone()).await;
+        }
+    }
+    async fn ___impl_send_output(component: Rc<RefCell<Self>>) {
+        let component = component.clone();
+        if component.borrow().state.changed() {
+            let that = component.borrow();
+            that.out_o.assign(&that.state.get());
             {
-                let component = component.clone();
-                if component.borrow().state.changed() {
-                    let that = component.borrow();
-                    that.out_o.assign(&that.state.get());
-                    {
-                        ::std::io::_print(format_args!("Copy\n"));
-                    };
-                }
-            }
+                ::std::io::_print(format_args!("Copy\n"));
+            };
         }
     }
 }

@@ -78,17 +78,18 @@ impl FlipFlop {
                 );
                 f.await
             }
+            Self::___impl_flip_flop_process(component.clone()).await;
+        }
+    }
+    async fn ___impl_flip_flop_process(component: Rc<RefCell<Self>>) {
+        let that = component.borrow();
+        if that.rst_i.get() {
+            that.state_o.assign(&0u8);
             {
-                let that = component.borrow();
-                if that.rst_i.get() {
-                    that.state_o.assign(&0u8);
-                    {
-                        ::std::io::_print(format_args!("Reset\n"));
-                    }
-                } else if that.clk_i.changed() && that.clk_i.get() {
-                    that.state_o.assign(&that.input_i.get());
-                }
+                ::std::io::_print(format_args!("Reset\n"));
             }
+        } else if that.clk_i.changed() && that.clk_i.get() {
+            that.state_o.assign(&that.input_i.get());
         }
     }
 }
