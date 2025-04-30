@@ -59,6 +59,14 @@ impl<A: Into<usize> + Default + SignalData, D: Default + SignalData, DC: AsRef<[
             component.data_o.assign(data);
         }
     }
+
+    pub fn content_ref(&self) -> &[D] {
+        self.content.as_ref()
+    }
+
+    pub fn content_mut(&mut self) -> &mut [D] {
+        self.content.as_mut()
+    }
 }
 
 #[cfg(test)]
