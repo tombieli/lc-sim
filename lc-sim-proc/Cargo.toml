@@ -26,6 +26,10 @@ path = "tests/expand/custom_filp_flop.rs"
 name = "parametrized_component"
 path = "tests/expand/parametrized_component.rs"
 
+[[test]]
+name = "return_in_process"
+path = "tests/expand/return_in_process.rs"
+
 [dependencies]
 syn = { version = "2.0", features = ["full"] }
 quote = "1.0"
