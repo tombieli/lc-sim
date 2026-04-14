@@ -9,6 +9,7 @@ use std::{
 };
 
 #[derive(Default)]
+/// Internal list with signal subscribers for async/await.
 pub struct SignalSubscribers(RefCell<VecDeque<Arc<Mutex<WaitCallbackState>>>>);
 
 impl SignalSubscribers {
@@ -34,6 +35,8 @@ impl SignalSubscribers {
 }
 
 #[derive(Default)]
+/// State of signal shared between corresponding [`Signal`][super::Signal], [`InputSignal`][super::InputSignal]
+/// and  [`OutputSignal`][super::OutputSignal] instances.
 pub struct SignalState<T>
 where
     T: SignalData,
