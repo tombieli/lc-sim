@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 #[derive(Default)]
-pub struct WaitCallbackState {
+pub(crate) struct WaitCallbackState {
     ready: bool,
     waker: Option<Waker>,
 }
@@ -18,13 +18,14 @@ impl WaitCallbackState {
     }
 }
 
+/// Internal future implementation used by [`process`](crate::prelude::process) macro.
 #[derive(Default)]
 pub struct WaitFuture {
     state: Arc<Mutex<WaitCallbackState>>,
 }
 
 impl WaitFuture {
-    pub fn state(&self) -> &Arc<Mutex<WaitCallbackState>> {
+    pub(crate) fn state(&self) -> &Arc<Mutex<WaitCallbackState>> {
         &self.state
     }
 }

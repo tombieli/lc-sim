@@ -35,7 +35,7 @@ pub trait IntrospectionListener {
 
 /// Trait which helps to observe and debug execution of simulation.
 ///
-/// Usually it is implemented by `Introspectable` derive macro.
+/// Usually it is implemented by [`Introspectable`](derive@crate::prelude::Introspectable) derive macro.
 pub trait Introspectable<'a, I: IntrospectionListener>: Component<'a> {
 
     /// Registers introspection processes for all signals and calls `register_introspection` for
@@ -49,7 +49,7 @@ pub trait Introspectable<'a, I: IntrospectionListener>: Component<'a> {
 
 /// Utility function which registers introspecting process for signal in simulation.
 ///
-/// Used by `Introspectable` derive macro.
+/// Used by [`Introspectable`](derive@crate::prelude::Introspectable) derive macro.
 pub async fn introspection_process_for_signal<
     'a,
     IL: IntrospectionListener,

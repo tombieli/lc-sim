@@ -106,6 +106,8 @@ where
 /// assert_eq!(signal.changed(), true);
 /// ```
 ///
+/// For associated functions documentation see [`ReadableSignal`] and [`WritableSignal`].
+///
 /// [^switchable]: See [Switchable].
 #[derive(Default)]
 pub struct Signal<T>
@@ -185,6 +187,8 @@ impl<T: SignalData> private::SignalStateBound<T, private::WriteMode> for Signal<
 /// ```vhdl
 /// clk_i : in std_logic;
 /// ```
+///
+/// For associated functions documentation see [`ReadableSignal`].
 pub struct InputSignal<T>
 where
     T: SignalData,
@@ -233,6 +237,8 @@ where
 /// ```vhdl
 /// data_o : out std_logic;
 /// ```
+///
+/// For associated functions documentation see [`WritableSignal`].
 pub struct OutputSignal<T>
 where
     T: SignalData,

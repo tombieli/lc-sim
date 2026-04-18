@@ -20,4 +20,4 @@ pub use signal::{
 pub use simulation::*;
 pub use switchable::*;
 pub use wait_future::*;
-pub use yield_future::*;
+pub(crate) use yield_future::*;

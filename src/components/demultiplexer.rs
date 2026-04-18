@@ -16,6 +16,7 @@ pub struct Demultiplexer<
 > {
     adr_i: InputSignal<A>,
     data_i: InputSignal<T>,
+    /// Demultiplexer's output. Outputs of address different than `adr_i` are set to [`Default::default`].
     #[output]
     data_o: [OutputSignal<T>; S],
 }

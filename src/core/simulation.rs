@@ -13,6 +13,60 @@ use std::time::Duration;
 #[cfg(feature = "introspection")]
 use crate::core::{Introspectable, IntrospectionListener};
 
+/// Simulation engine that is responsible for running logic circuits simulation
+///
+/// Simulation utilizes Rust's async/await to run components' processes[^process] in concurrent manner.
+/// However, simulation is meant to be run **in single thread**, therefore processes **are not run in parallel**.
+/// Function [`run_simulation_for`](Self::run_simulation_for) is async, however it **does not** relay
+/// on calling runtime (tokio, async-std, browser's js engine etc.) to run simulation.
+/// Its asyncnes is used to yield control to caller between time steps.
+///
+/// An example of simple simulation:
+///
+/// ```rust
+/// use lc_sim::core;
+/// use lc_sim::prelude::*;
+/// use lc_sim::simulation_utils::*;
+/// use std::cell::RefCell;
+/// use std::rc::Rc;
+/// use std::time::Duration;
+///
+/// #[derive(Switchable, Component, Buildable)]
+/// #[processes(hello_process)]
+/// struct SimpleComponent {
+///     #[signal]
+///     clk: Signal<bool>,
+///
+///     #[component(
+///         clk => clk
+///     )]
+///     clock_generator: Rc<RefCell<ClockGenerator<50>>>,
+/// }
+///
+/// impl SimpleComponent {
+///     #[process(clk)]
+///     fn hello_process<'a>(component: Rc<RefCell<Self>>, api: SimulationApi<'a>) {
+///         let this = component.borrow();
+///
+///         if this.clk.rising_edge() {
+///             println!("Rising edge at {:?}", api.time_elapsed());
+///         } else if this.clk.falling_edge() {
+///             println!("Falling edge at {:?}", api.time_elapsed());
+///         }
+///     }
+/// }
+///
+/// #[async_std::main]
+/// async fn main() {
+///     let mut simulation: Simulation<SimpleComponent> = Simulation::new();
+///
+///     simulation
+///         .run_simulation_for(Duration::from_micros(100) * 5)
+///         .await;
+/// }
+/// ```
+///
+/// [^process]: See [`process`](lc_sim_proc::process) macro.
 pub struct Simulation<'a, C: Component<'a> + 'a> {
     ready_queue: Receiver<TaskId>,
     wait_queue: Receiver<(Duration, Arc<Mutex<WaitCallbackState>>)>,
@@ -32,11 +86,15 @@ impl<'a, C: Component<'a> + Default + 'a> Default for Simulation<'a, C> {
 }
 
 impl<'a, C: Component<'a> + Default + 'a> Simulation<'a, C> {
-    
+
+    /// Constructor which takes advantage of potential [`Default`] trait implementation for component `C`.
     pub fn new() -> Self {
         Self::default()
     }
-    
+
+    /// Same as [`new`](Self::new) but with introspection.
+    ///
+    /// See [`Introspectable`] and [`IntrospectionListener`].
     #[cfg(feature = "introspection")]
     pub fn new_with_introspection<I>(introspection_listener: Rc<RefCell<I>>) -> Self
     where
@@ -75,6 +133,8 @@ impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
         )
     }
 
+    /// Constructor creating simulation with user defined instance of component `C`.
+    /// Useful for custom component initialization.
     pub fn new_with_component(component: C) -> Self {
         let ret = Self::constr(component);
         ret.init_component(ret.sim_api());
@@ -82,6 +142,9 @@ impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
         ret
     }
 
+    /// Same as [`new_with_component`](Self::new_with_component), but also with introspection.
+    ///
+    /// See [`Introspectable`] and [`IntrospectionListener`].
     #[cfg(feature = "introspection")]
     pub fn new_with_component_and_introspection<I>(component: C, introspection_listener: Rc<RefCell<I>>) -> Self
     where
@@ -145,6 +208,10 @@ impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
         ret
     }
 
+    /// Runs simulation for given amount of simulation time.
+    ///
+    /// This method returns control flow between time steps to calling async framework,
+    /// however it does not relay on calling framework in terms of processes execution.
     pub async fn run_simulation_for(&mut self, duration: Duration) {
         let mut current_time = *self.time_elapsed.borrow();
 
@@ -230,6 +297,14 @@ impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
         }
     }
 
+    /// Returns a reference to main component.
+    ///
+    /// <div class="warning">
+    ///
+    /// Do not hold this reference between calls of [`run_simulation_for`](Self::run_simulation_for),
+    /// program can **panic** if during simulation [`RefCell::borrow_mut`] were called.
+    ///
+    /// </div>
     pub fn main_component_ref(&self) -> Ref<'_, C> {
         self.main_component.borrow()
     }
@@ -243,6 +318,10 @@ struct SimulationApiImpl<'a> {
     id_provider: Rc<AtomicUsize>,
 }
 
+/// Api available from every simulation process.
+///
+/// It's especially useful in test benches. It allows wait certain amount of time. Also, it is used
+/// during simulation initialization for spawning new processes and also in initialization of subcomponents.
 #[derive(Clone)]
 pub struct SimulationApi<'a> {
     context: Rc<Vec<&'static str>>,
@@ -267,10 +346,13 @@ impl<'a> SimulationApi<'a> {
             },
         }
     }
+
+    /// Gets info about amount of time elapsed from beginning of simulation.
     pub fn time_elapsed(&self) -> Duration {
         *self.implementation.time_elapsed.borrow()
     }
 
+    /// Puts process to sleep for certain amount of time.
     pub fn wait(&self, duration: Duration) -> impl Future<Output = ()> + use<> {
         let tp = self.time_elapsed() + duration;
 
@@ -283,6 +365,7 @@ impl<'a> SimulationApi<'a> {
         future
     }
 
+    /// Spawns new process. This function is mainly for internal use.
     pub fn spawn_process<'b>(&self, future: BoxFuture<'b, ()>)
     where
         'b: 'a,
@@ -295,10 +378,12 @@ impl<'a> SimulationApi<'a> {
         self.implementation.tasks.borrow_mut().insert(id, task);
     }
 
+    /// Gets current context in components tree.
     pub fn get_current_context(&self) -> &[&'static str] {
         self.context.as_slice()
     }
 
+    /// Creates another instance of `SimulationApi`, but with extended context path.
     pub fn sub_context(&self, name: &'static str) -> Self {
         let mut new_context = Vec::clone(&self.context);
         new_context.push(name);
@@ -310,7 +395,10 @@ impl<'a> SimulationApi<'a> {
     }
 }
 
+/// Internal alias for packaging process functions.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+
+/// Packages call for async/await function into [`BoxFuture`].
 pub fn box_future<'a, T, F: Future<Output = T> + 'a>(future: F) -> BoxFuture<'a, T> {
     Pin::from(Box::new(future))
 }
