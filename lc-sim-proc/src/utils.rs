@@ -103,3 +103,11 @@ pub(crate) fn is_output_signal(field: &Field) -> bool {
 
     field_has_attribute(field, |attr| attr.path().is_ident("output"))
 }
+
+pub(crate) fn is_doc_attr(attr: &Attribute) -> bool {
+    let path = attr.path();
+    if let Some(last_seg) = path.segments.last() {
+        return last_seg.ident == "doc";
+    }
+    false
+}

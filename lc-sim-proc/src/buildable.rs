@@ -1,7 +1,4 @@
-use crate::utils::{
-    create_phantom_data_type, is_component_field, is_input_signal, is_output_signal,
-    is_signal_field, lc_sim_core_prefix,
-};
+use crate::utils::{create_phantom_data_type, is_component_field, is_doc_attr, is_input_signal, is_output_signal, is_signal_field, lc_sim_core_prefix};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
@@ -424,7 +421,9 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
 
     builder_fields.push((
         Field {
-            attrs: vec![],
+            attrs: vec![parse_quote!(
+                #[doc = "Phantom field meant to capture all possible generic parameters. Always added, even for non-generic components."]
+            )],
             vis: Visibility::Public(Default::default()),
             mutability: FieldMutability::None,
             ident: Ident::new("_phantom", Span::call_site()).into(),
@@ -447,7 +446,7 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         Fields::Named(_) => Fields::Named(FieldsNamed {
             brace_token: Default::default(),
             named: Punctuated::from_iter(builder_fields.iter().map(|(orig, _)| Field {
-                attrs: vec![],
+                attrs: orig.attrs.iter().filter(|a| is_doc_attr(a)).cloned().collect(),
                 ..orig.clone()
             })),
         }),
