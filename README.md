@@ -1,7 +1,7 @@
 # LC Sim
 
 LC Sim is logic circuit simulation utility written in Rust. In its main principles is imitating VHDL.
-Simulation written with this framework are probably not synthesable ☹️. 
+Simulation written with this framework are probably not synthesable ☹. 
 
 # Main concepts
 
@@ -16,13 +16,13 @@ is implemented for all basic signed and unsigned integer types like [`isize`], [
 [`i8`], [`u8`], [`i16`], [`u16`], ... etc., and also for [`bool`] type. [`SignalData`](core::SignalData) is also
 implemented for array of types and tuples of types that implement [`SignalData`](core::SignalData).
 
-Currently, there are no types that mimic `std_logic` special values like `'Z'`,`'U'`,`'X'` and etc. 
+Currently, there are no types that mimic `std_logic` special values like `'Z'`,`'U'`,`'X'` etc. 
 Also preferred way to implement multi bit data is usage of integer type or Rust's enums, but usage off 
 array of signals is supported (See [`Multiplexer`](components::Multiplexer) and [`Demultiplexer`](components::Demultiplexer)).
 
 ## Process
 
-Process is an imperative description of some [component's](#component) functionality, at leat in VHDL 😊. Their additional feature
+Process is an imperative description of some [component's](#component) functionality, at leat in VHDL ☺. Their additional feature
 is to organize tests in tests bench. In LC Sim framework processes are [component's](#component) associated function.
 Processes can be implemented manually or using [process macro](#process-attribute-macro). Manually implemented process
 functions are usually used for explicit simulation implementation fragments, like clock generation or as test bench process.
@@ -170,7 +170,7 @@ fn main() {}
 
 ## `Component` trait derivation
 
-[`Component`](core::Componet) derivation implements [`register_processes`](core::Component::register_processes).
+[`Component`](core::Component) derivation implements [`register_processes`](core::Component::register_processes).
 In this function two things happen:
 
 1. All processes mentioned in [`processes` attribute](#processes-attribute) are registered in simulation.
@@ -363,8 +363,9 @@ struct TopLevel {
 
 impl TopLevel {
     async fn sim_start<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
-        component.borrow().rst.assign(&false);
-        simulation_api.wait(Duration::from_micros(200)).await;
+      component.borrow().rst.assign(&true);
+      simulation_api.wait(Duration::from_micros(200)).await;
+      component.borrow().rst.assign(&false);
     }
 }
 
@@ -493,18 +494,238 @@ fn main() {}
 
 ## `Introspectable` trait derivation
 
+[`Introspectable` trait](core::Introspectable) allows to debug components with some instrospector like [`PrintIntrospector`](test_utils::PrintIntrospector).
+To use it mark your component (and subcomponents) with `#[derive(Introspectable)]`, ensure that you opt in for `introspection` feature in this crate,
+and create simulation with [`Simulation::new_with_introspection`](core::Simulation::new_with_introspection) 
+or [`Simulation::new_with_component_and_introspection`](core::Simulation::new_with_component_and_introspection) function.
+
 ## `process` attribute macro
+
+<div class="warning">
+
+Do not confuse with [`processes` attribute](#processes-attribute).
+
+</div>
+
+The purpose `process` attribute macro is to implement boilerplate code for sensitivity list. In list, you can use and 
+[`InputSignal`](core::InputSignal) and [`Signal`](core::Signal) component's fields. In case of an array of signals you need
+to use some array expression like `data_i[..]` or `data_i[0..1]`. It requires at least one entry on sensitivity list.
+**Do not use this macro if you don't have any signals to put to sensitivity list.**
+
+Also `process` macro allows to strip out `simulation_api` parameter if such is not used. 
+
+Sample usage:
+
+```ignore
+#[process(clk)]
+fn counter_process(component: Rc<RefCell<Self>>) {
+    let comp = component.borrow();
+    if comp.clk.rising_edge() {
+        let new_value = comp.counter.get() + 1;
+        comp.counter.assign(&new_value);
+    }
+}
+```
+
+It is roughly equivalent to VHDL following VHDL code:
+
+```vhdl
+counter_process:
+process(clk) begin
+  if rising_edge(clk) then
+      counter <= std_logic_vector(unsigned(counter) + 1);
+  end if;
+end process counter_process;
+```
+
+<div class="warning">
+
+Marking function with `process` macro only is not sufficient to run it in simulation. To achieve this **you have to
+remember to use [`processes` attribute](#processes-attribute)**
+
+</div>
+
 
 ## `processes` attribute
 
+<div class="warning">
+
+Do not confuse with [`process` attribute macro](#process-attribute-macro).
+
+</div>
+
+The purpose of `processes` attribute is to register all processes in simulation runtime (It is implemented by [`Component` derivation](#component-trait-derivation)).
+It accepts functions with following signature:
+
+```ignore
+async fn counter_process<'a>(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>) {
+    // ...
+}
+```
+
+However, the signature can be stripped to shorter from using [`process` attribute macro](#process-attribute-macro):
+
+```ignore
+#[process(rst_i, clk_i)]
+fn counter_process(component: Rc<RefCell<Self>>) {
+    // ...
+}
+```
+
+Below is sample usage:
+
+```ignore
+#[derive(Switchable, Component)]
+#[processes(counter_process, output_setter)]
+struct DelayedCounter {
+  // ...
+}
+```
+
 ## `signal` attribute
+
+Should mark all signals that aren't marked with [`input`](#init-attribute) nor [`output`](#output-attribute). Usually all
+fields of type [`Signal`](core::Signal) or array of [`Signal`](core::Signal) should be marked with this attribute. It is
+used in [`Switchable` trait](#switchable-trait-derivation) derivation and also in [`Buildable` trait](#buildable-trait-derivation)
+derivation.
 
 ## `input` attribute
 
+Marks input signals. For type [`InputSignal`](core::InputSignal) is inferred and don't have to be specified. For every 
+other input signal type it is compulsory (i.e. array of [`InputSignal`](core::InputSignal)). It is used in 
+[`Buildable` trait](#buildable-trait-derivation) derivation.
+
 ## `output` attribute
+
+Marks output signals. For type [`OutputSignal`](core::OutputSignal) is inferred and don't have to be specified. For every
+other output signal type it is compulsory (i.e. array of [`OutputSignal`](core::OutputSignal)). It is used in
+[`Buildable` trait](#buildable-trait-derivation) derivation.
 
 ## `component` attribute
 
 ## `parameters` attribute
 
+Parameters attribute allows to add any custom runtime parameters to [`Builder`](core::Builder) implementation. For instance:
+
+```rust
+use std::time::Duration;
+use std::cell::RefCell;
+use std::rc::Rc;
+use lc_sim::prelude::*;
+use lc_sim::core;
+
+#[derive(Switchable, Component, Buildable)]
+#[parameters(
+    clock_interval: Duration
+)]
+struct DynClockGenerator {
+    clk_o: OutputSignal<bool>,
+    #[init(clock_interval / 2)]
+    clock_half: Duration,
+}
+
+fn main(){}
+```
+
+adds to [`Builder`](core::Builder) field that can be used later by [`init` attribute](#init-attribute):
+
+```rust
+use std::time::Duration;
+use std::cell::RefCell;
+use std::rc::Rc;
+use lc_sim::prelude::*;
+
+struct DynClockGenerator {
+  clk_o: OutputSignal<bool>,
+  clock_half: Duration,
+}
+
+pub struct DynClockGeneratorBuilder {
+  pub clk_o: OutputSignal<bool>,
+  pub clock_interval: Duration,
+  pub _phantom: std::marker::PhantomData<()>,
+}
+
+impl Builder<DynClockGenerator> for DynClockGeneratorBuilder {
+  fn build(self) -> DynClockGenerator {
+    let clk_o = self.clk_o;
+    let clock_interval = self.clock_interval;
+    DynClockGenerator {
+      clock_half: { clock_interval / 2 },
+      clk_o,
+    }
+  }
+}
+
+impl Buildable for DynClockGenerator {
+  type ComponentBuilder = DynClockGeneratorBuilder;
+}
+
+fn main() {}
+```
+
 ## `init` attribute
+
+This attribute allows to initialize components field in non-standard way. Handled by [`Buildable` trait](#buildable-trait-derivation) derivation.
+If it's absent, then unmarked field is initialized with [`Default::default`].
+Usually is accompanied by [`parameters` attribute](#parameters-attribute). However, it can be used without it:
+
+```rust
+use std::cell::RefCell;
+use std::rc::Rc;
+use lc_sim::prelude::*;
+use lc_sim::core;
+
+#[derive(Switchable, Component, Buildable)]
+pub struct SampleComponent {
+    clk_i: InputSignal<bool>,
+    #[init(std::array::from_fn::<_,250,_>(|i| i as u32).into_iter().collect())]
+    vector1: Vec<u32>,
+    #[init(vec![1,2,3,4,5])]
+    vector2: Vec<u32>,
+    data_o: OutputSignal<u32>,
+}
+
+fn main(){}
+```
+
+should generate following code:
+
+```rust
+use std::cell::RefCell;
+use std::rc::Rc;
+use lc_sim::prelude::*;
+use lc_sim::core;
+
+pub struct SampleComponent {
+  clk_i: InputSignal<bool>,
+  vector1: Vec<u32>,
+  vector2: Vec<u32>,
+  data_o: OutputSignal<u32>,
+}
+
+pub struct SampleComponentBuilder {
+    pub clk_i: InputSignal<bool>,
+    pub data_o: OutputSignal<u32>,
+    pub _phantom: std::marker::PhantomData<()>,
+}
+
+impl Builder<SampleComponent> for SampleComponentBuilder {
+    fn build(self) -> SampleComponent {
+        let clk_i = self.clk_i;
+        let data_o = self.data_o;
+        SampleComponent {
+            vector1: { std::array::from_fn::<_, 250, _>(|i| i as u32).into_iter().collect() },
+            vector2: { vec![1, 2, 3, 4, 5] },
+            clk_i,
+            data_o,
+        }
+    }
+}
+
+impl Buildable for SampleComponent {
+    type ComponentBuilder = SampleComponentBuilder;
+}
+
+fn main(){}
+```
