@@ -190,7 +190,7 @@ fn extract_component_info(
         ExtractComponentInfoError::BadType(format!("{}", field.ty.clone().into_token_stream()))
     })?;
 
-    Ok((component_attr.span(), ty, binding_info))
+    Ok((component_attr.meta.span(), ty, binding_info))
 }
 
 fn component_build_expression(
@@ -201,7 +201,7 @@ fn component_build_expression(
 ) -> TokenStream2 {
     let builder_name = Ident::new(
         &format!("{}Builder", ty.path.segments.last().unwrap().ident),
-        span.clone(),
+        *span,
     );
 
     let mut bindings = TokenStream2::new();
@@ -465,9 +465,11 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     };
 
+    let doc_str = format!("Builder for [`{}`]", ty_name);
+
     let builder_struct = ItemStruct {
-        attrs: vec![],
-        vis: Visibility::Public(Default::default()),
+        attrs: vec![parse_quote!(#[doc = #doc_str])],
+        vis: input.vis.clone(),
         struct_token: Default::default(),
         ident: builder_name.clone(),
         generics: input.generics.clone(),

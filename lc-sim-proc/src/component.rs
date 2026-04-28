@@ -1,5 +1,5 @@
 use super::lc_sim_core_prefix;
-use crate::utils::is_component_field;
+use crate::utils::{is_component_field, span_for_field};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
@@ -83,13 +83,14 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
         .enumerate()
         .filter(|(_, f)| is_component_field(f))
     {
+        let f_span = span_for_field(f);
         let f_name = f
             .ident
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), f.ty.span()));
         let f_name_str = f_name.to_string();
 
-        component_statements.extend(quote! {
+        component_statements.extend(quote_spanned! { f_span =>
             {
                 let sub = component.borrow().#f_name.clone();
                 #prefix::Component::register_processes(sub, simulation_api.sub_context(#f_name_str));
@@ -99,6 +100,7 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
 
     let mut processes_statements = TokenStream2::new();
     for proc in processes {
+        let proc_span = proc.span();
         let proc = if proc.segments.len() == 1 {
             let mut new_segments = Punctuated::<PathSegment, Token![::]>::new();
             new_segments.push(PathSegment::from(ty_name.clone()));
@@ -110,7 +112,7 @@ pub fn derive_component_impl(item: TokenStream) -> TokenStream {
         } else {
             proc
         };
-        processes_statements.extend(quote_spanned! { proc.span() =>
+        processes_statements.extend(quote_spanned! { proc_span =>
             simulation_api.spawn_process(
                 #prefix::box_future( #proc (component.clone(), simulation_api.clone()))
             );

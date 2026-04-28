@@ -2,6 +2,7 @@ use proc_macro2::{Ident, Span};
 use proc_macro_crate::{crate_name, FoundCrate};
 use syn::punctuated::Punctuated;
 use syn::{AngleBracketedGenericArguments, Attribute, Field, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
+use syn::spanned::Spanned;
 
 pub(crate) fn lc_sim_prefix_with_custom_segments(
     segments: impl IntoIterator<Item = PathSegment>,
@@ -110,4 +111,11 @@ pub(crate) fn is_doc_attr(attr: &Attribute) -> bool {
         return last_seg.ident == "doc";
     }
     false
+}
+
+pub(crate) fn span_for_field(field: &Field) -> Span {
+    field.ident
+        .as_ref()
+        .map(|i| i.span())
+        .unwrap_or_else(|| field.ty.span())
 }

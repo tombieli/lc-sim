@@ -30,6 +30,10 @@ path = "tests/expand/parametrized_component.rs"
 name = "return_in_process"
 path = "tests/expand/return_in_process.rs"
 
+[[test]]
+name = "composition_test"
+path = "tests/expand/composition_test.rs"
+
 [dependencies]
 syn = { version = "2.0", features = ["full"] }
 quote = "1.0"
