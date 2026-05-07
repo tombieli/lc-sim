@@ -117,7 +117,16 @@ end architecture test;
 
 ## Component
 
+Components are building blocks of logic circuits. They allow to organize functionality of circuit into smaller blocks. 
+Typical example of such block is [`Memory` component](components::Memory). Simulation needs to consist of at least one component,
+called top level component or main. Such component act as a test bench or simulation setup and often contains [`ClockGenerator`](simulation_utils::ClockGenerator).
 
+Components need to implement [`Switchable` trait](core::Switchable) and [`Component` trait](core::Component). Also it is
+good if they implement [`Buildable` trait](core::Buildable). This makes it easer to embed them into other components with
+[`component` attribute](#component-attribute).
+
+Additionally, to perform some debug or runtime introspection component can implement [`Introspectable` trait](core::Introspectable) 
+(you must opt-in `introspection` feature first).
 
 # Macros
 
@@ -602,6 +611,41 @@ other output signal type it is compulsory (i.e. array of [`OutputSignal`](core::
 [`Buildable` trait](#buildable-trait-derivation) derivation.
 
 ## `component` attribute
+
+Attribute used by [`Switchable` trait derivation](#switchable-trait-derivation), [`Component` trait derivation](#component-trait-derivation)
+and [`Buildable` trait derivation](#buildable-trait-derivation). Needs to be placed on field with type `Rc<RefCell<C>>` where `C` is some component.
+
+```ignore
+#[derive(Switchable, Component, Buildable)]
+struct SomeComponent {
+    #[signal]
+    rst: Signal<bool>,
+    #[signal]
+    clk: Signal<bool>,
+    #[signal]
+    counter_result: Signal<u8>,
+    #[component(
+        clk_o => clk,
+        clock_interval := Duration::from_micros(100)
+    )]
+    generator: Rc<RefCell<DynClockGenerator>>,
+
+    #[component(
+        rst_i => rst,
+        clk_i => clk,
+        state_o => counter_result
+    )]
+    counter: Rc<RefCell<DelayedCounter>>,
+}
+```
+
+In `component` attribute there should be 0 or more entries describing one of following:
+
+- Signal bind - with syntax `<subcomponent signal> => <implemented component signal>` - for instance: `clk_i => clk`.
+  On right side of signal bind expression there can be either signal name, or an array expression with signal names,
+  like in example: `data_i => [i0, i1, i2]`.
+- Runtime parameter assignment `<parameter in subcomponent> := <expresion>` - for instance: `clock_interval := Duration::from_micros(100)`
+  Expression can contain references to generic parameters of struct, and also to parameters defined in [`parameters` attribute](#parameters-attribute).
 
 ## `parameters` attribute
 
