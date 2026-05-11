@@ -214,9 +214,15 @@ impl DelayedCounter {
         }
     }
 }
+/// Dynamically parametrized clock generator
+///
+/// `clock_interval` is full clock interval, an inverse of frequency.
+///
+/// This is multiline documentation
 #[processes(clock_generator)]
 #[parameters(clock_interval:Duration)]
 struct DynClockGenerator {
+    /// Generated clock
     clk_o: OutputSignal<bool>,
     #[init(clock_interval/2)]
     clock_half: Duration,
@@ -244,7 +250,17 @@ for DynClockGenerator {
     }
 }
 ///Builder for [`DynClockGenerator`]
+///
+///Component documentation:
+///
+///>  Dynamically parametrized clock generator
+///>
+///>  `clock_interval` is full clock interval, an inverse of frequency.
+///>
+///>  This is multiline documentation
+///
 struct DynClockGeneratorBuilder {
+    /// Generated clock
     pub clk_o: OutputSignal<bool>,
     pub clock_interval: Duration,
     ///Phantom field meant to capture all possible generic parameters. Always added, even for non-generic components.

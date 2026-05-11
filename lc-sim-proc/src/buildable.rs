@@ -3,11 +3,7 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
 use quote::{ToTokens, quote, quote_spanned};
-use syn::{
-    Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
-    GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf, Token, Type,
-    TypePath, Visibility, parse_macro_input, parse_quote,
-};
+use syn::{Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument, GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility, parse_macro_input, parse_quote, Attribute, ExprLit, Lit, LitStr, parse_quote_spanned};
 use syn::{bracketed, spanned::Spanned};
 use syn::{
     parse::{Parse, ParseStream},
@@ -248,6 +244,46 @@ fn extract_param_field_from_meta_list(list: &MetaList) -> Result<Vec<Field>, Err
     Ok(punctuated.into_iter().collect())
 }
 
+fn extract_doc_content(attribute: &Attribute) -> Result<LitStr, Error> {
+    let name_value = attribute.meta.require_name_value()?;
+    match &name_value.value {
+        Expr::Lit(ExprLit{lit: Lit::Str(str), .. }) => Ok(str.clone()),
+        o => Err(Error::Other(format!("String don't found in doc attr. There was: \"{}\"", o.to_token_stream())))
+    }
+}
+
+fn quote_doc(attribute: &Attribute) -> Result<Attribute, Error> {
+    let str = extract_doc_content(attribute)?;
+    let quoted_str = format!("> {}", str.value());
+    let new_lit = LitStr::new(&quoted_str, str.span());
+
+    let new_attr = parse_quote_spanned!(attribute.span() => #[doc = #new_lit]);
+
+    Ok(new_attr)
+}
+
+fn quote_docs(doc_attrs: Vec<&Attribute>) -> Vec<Attribute> {
+    if doc_attrs.is_empty() {
+        return vec![];
+    }
+
+    let quoted = doc_attrs
+        .iter()
+        .flat_map(|s| quote_doc(s).ok().into_iter());
+
+    let prefix = [
+      parse_quote!(#[doc = ""]),
+      parse_quote!(#[doc = "Component documentation:"]),
+      parse_quote!(#[doc = ""]),
+    ];
+
+    let suffix = [parse_quote!(#[doc = ""])];
+
+    let result = prefix.into_iter().chain(quoted).chain(suffix.into_iter()).collect();
+
+    result
+}
+
 pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
     let input = parse_macro_input!(item as DeriveInput);
@@ -282,6 +318,10 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             });
         }
     };
+
+    let doc_attrs = input.attrs.iter()
+        .filter(|a| is_doc_attr(a))
+        .collect::<Vec<_>>();
 
     let mut inputs_and_outputs = vec![];
     let mut signals = vec![];
@@ -465,10 +505,16 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     };
 
-    let doc_str = format!("Builder for [`{}`]", ty_name);
+    let quoted_doc = quote_docs(doc_attrs);
+    let doc_head_str = format!("Builder for [`{}`]", ty_name);
+    let doc_head = [parse_quote!(#[doc = #doc_head_str])];
+    let doc_attrs = doc_head
+        .into_iter()
+        .chain(quoted_doc)
+        .collect();
 
     let builder_struct = ItemStruct {
-        attrs: vec![parse_quote!(#[doc = #doc_str])],
+        attrs: doc_attrs,
         vis: input.vis.clone(),
         struct_token: Default::default(),
         ident: builder_name.clone(),

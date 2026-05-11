@@ -1,8 +1,8 @@
 use proc_macro2::{Ident, Span};
 use proc_macro_crate::{crate_name, FoundCrate};
 use syn::punctuated::Punctuated;
-use syn::{AngleBracketedGenericArguments, Attribute, Field, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
 use syn::spanned::Spanned;
+use syn::{AngleBracketedGenericArguments, Attribute, Field, GenericArgument, Path, PathArguments, PathSegment, Type, TypePath, TypeTuple};
 
 pub(crate) fn lc_sim_prefix_with_custom_segments(
     segments: impl IntoIterator<Item = PathSegment>,

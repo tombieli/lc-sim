@@ -37,12 +37,18 @@ impl DelayedCounter {
     }
 }
 
+/// Dynamically parametrized clock generator
+///
+/// `clock_interval` is full clock interval, an inverse of frequency.
+///
+/// This is multiline documentation
 #[derive(Switchable, Component, Buildable, Introspectable)]
 #[processes(clock_generator)]
 #[parameters(
     clock_interval: Duration
 )]
 struct DynClockGenerator {
+    /// Generated clock
     clk_o: OutputSignal<bool>,
     #[init(clock_interval / 2)]
     clock_half: Duration,
