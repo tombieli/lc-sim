@@ -11,12 +11,12 @@ pub trait Buildable
     type ComponentBuilder: Builder<Self>;
 }
 
-/// Trait for builders that cant instantiate components. Implemented by [`Buildable`](derive@crate::prelude::Buildable) derive macro.
+/// Trait for builders that cant instantiate components. Implemented by [`Buildable`](crate#buildable-trait-derivation) derive macro.
 pub trait Builder<T> {
 
     /// Builds component using provided [input](crate::core::InputSignal), [output](crate::core::OutputSignal)
     /// signals and also custom parameters.
     ///
-    /// See [`Buildable`](derive@crate::prelude::Buildable) derive macro documentation.
+    /// See [`Buildable`](crate#buildable-trait-derivation) derive macro documentation.
     fn build(self) -> T;
 }

@@ -9,6 +9,6 @@ pub trait Component<'a>: Switchable {
 
     /// Function that registers all processes contained in component in simulation.
     ///
-    /// Usually is implemented by [`Component`](derive@crate::prelude::Component) derive macro.
+    /// Usually is implemented by [`Component`](crate#component-trait-derivation) derive macro.
     fn register_processes(component: Rc<RefCell<Self>>, simulation_api: SimulationApi<'a>);
 }

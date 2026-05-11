@@ -6,6 +6,13 @@ use crate::core::{InputSignal, OutputSignal, ReadableSignal, SignalData, Writabl
 #[cfg(feature = "introspection")]
 use lc_sim_proc::Introspectable;
 
+/// Demultiplexer which assigns input data to one output pointed by input address.
+///
+/// - `S` - Number of output data signals.
+/// - `A` - an address type, anything convertable to [`usize`]. For instance [`u8`].
+/// - `T` - transferred data type. Anything that can be a normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
+///
+/// For input and output specification see [`DemultiplexerBuilder`]
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(demultiplexer_process)]
@@ -14,9 +21,12 @@ pub struct Demultiplexer<
     A: Into<usize> + Default + SignalData,
     T: Default + SignalData,
 > {
+    /// Address of chosen output to be set.
     adr_i: InputSignal<A>,
+    /// Data to be transferred to output.
     data_i: InputSignal<T>,
-    /// Demultiplexer's output. Outputs of address different than `adr_i` are set to [`Default::default`].
+
+    /// Demultiplexer's output. Outputs of address different than [`adr_i`](Self::adr_i) are set to [`Default::default`].
     #[output]
     data_o: [OutputSignal<T>; S],
 }

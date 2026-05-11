@@ -6,10 +6,20 @@ use std::rc::Rc;
 #[cfg(feature = "introspection")]
 use lc_sim_proc::Introspectable;
 
+/// Memory with 1 clock cycle latency.
+///
+/// Generic parameters:
+///
+/// - `A` - an address type, anything convertable to [`usize`]. For instance [`u8`].
+/// - `D` - stored data type. Anything that can be an normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
+/// - `DC` - any type thant can be referenced as a slice of `D`. For instance `Vec<u32>`.
+///
+/// For input and output signals definition see [`MemoryBuilder`].
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(memory_process)]
 #[parameters(
+    /// Initial state of memory content.
     data_carrier: DC
 )]
 pub struct Memory<
@@ -17,14 +27,20 @@ pub struct Memory<
     D: Default + SignalData,
     DC: AsRef<[D]> + AsMut<[D]>,
 > {
+    /// Clock
     clk_i: InputSignal<bool>,
+    /// Reset
     rst_i: InputSignal<bool>,
+    /// Address of an operation
     adr_i: InputSignal<A>,
+    /// Data written to memory (if [`write_enable_i`](field@Self::write_enable_i) == true)
     data_i: InputSignal<D>,
+    /// Writing switch
     write_enable_i: InputSignal<bool>,
 
     #[init(data_carrier)]
     content: DC,
+    /// Data read from address [`adr_i`](field@Self::adr_i)
     data_o: OutputSignal<D>,
 }
 

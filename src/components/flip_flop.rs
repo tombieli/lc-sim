@@ -6,13 +6,23 @@ use std::rc::Rc;
 #[cfg(feature = "introspection")]
 use lc_sim_proc::Introspectable;
 
+/// Sample S type flip-flop
+///
+/// Generic parameters:
+/// - `T` - transferred data type. Anything that can be a normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
+///
+/// For input and output specification see [`FlipFlopBuilder`]
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(flip_flop_process)]
 pub struct FlipFlop<T: Default + SignalData> {
+    /// Clock
     clk_i: InputSignal<bool>,
+    /// Reset
     rst_i: InputSignal<bool>,
+    /// Input data
     input_i: InputSignal<T>,
+    /// Output state. On [`rst_i`](field@Self::rst_i) is set to [`Default::default`].
     state_o: OutputSignal<T>,
 }
 

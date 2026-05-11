@@ -3,6 +3,7 @@ use std::any::type_name;
 use std::hint::black_box;
 use std::time::Duration;
 
+/// Simple introspector which prints all events into console using [`println` macro](std::println).
 pub struct PrintIntrospector;
 
 impl IntrospectionListener for PrintIntrospector {
@@ -60,6 +61,8 @@ impl IntrospectionListener for PrintIntrospector {
     }
 }
 
+/// Instrospector which does nothing but using [`black_box`] function. It could be used to check
+/// performance impact due to introspector usage.
 pub struct NopBlackBoxIntrospector;
 
 impl IntrospectionListener for NopBlackBoxIntrospector {

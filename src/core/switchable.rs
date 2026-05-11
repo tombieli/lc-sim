@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 /// Trait which helps to move simulation to the next step.
 ///
-/// It can be implemented by `Switchable` derive macro.
+/// It can be implemented by [`Switchable`](crate#switchable-trait-derivation) derive macro.
 ///
 /// See [`switch()`](Self::switch)
 pub trait Switchable {
