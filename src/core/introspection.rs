@@ -4,9 +4,16 @@ use std::ops::Deref;
 use std::rc::Rc;
 use std::time::Duration;
 
+/// Trait for listener that wants to oversee simulation execution.
 pub trait IntrospectionListener {
+
+    /// Function called before certain component is initialized.
     fn initializing_new_component(&mut self, path: &[&'static str]);
+
+    /// Function called after certain component is initialized.
     fn new_component_initialized(&mut self, path: &[&'static str]);
+
+    /// Function called after certain signal is created
     fn new_signal_created<T: SignalData, S: ReadableSignal<T>>(
         &mut self,
         context: &[&'static str],
@@ -14,6 +21,9 @@ pub trait IntrospectionListener {
         signal: &S,
     );
 
+    /// Function called when signal value is changed.
+    ///
+    /// The most important function of introspector.
     fn signal_value_changed<T: SignalData>(
         &mut self,
         timestamp: &Duration,
@@ -23,7 +33,13 @@ pub trait IntrospectionListener {
     );
 }
 
+/// Trait which helps to observe and debug execution of simulation.
+///
+/// Usually it is implemented by [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
 pub trait Introspectable<'a, I: IntrospectionListener>: Component<'a> {
+
+    /// Registers introspection processes for all signals and calls `register_introspection` for
+    /// all subcomponents.
     fn register_introspection(
         component: Rc<RefCell<Self>>,
         simulation_api: SimulationApi<'a>,
@@ -31,6 +47,9 @@ pub trait Introspectable<'a, I: IntrospectionListener>: Component<'a> {
     );
 }
 
+/// Utility function which registers introspecting process for signal in simulation.
+///
+/// Used by [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
 pub async fn introspection_process_for_signal<
     'a,
     IL: IntrospectionListener,

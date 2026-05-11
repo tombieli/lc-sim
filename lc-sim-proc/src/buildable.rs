@@ -1,16 +1,9 @@
-use crate::utils::{
-    create_phantom_data_type, is_component_field, is_input_signal, is_output_signal,
-    is_signal_field, lc_sim_core_prefix,
-};
+use crate::utils::{create_phantom_data_type, is_component_field, is_doc_attr, is_input_signal, is_output_signal, is_signal_field, lc_sim_core_prefix};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::{Ident, Span};
 use quote::{ToTokens, quote, quote_spanned};
-use syn::{
-    Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument,
-    GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf, Token, Type,
-    TypePath, Visibility, parse_macro_input, parse_quote,
-};
+use syn::{Data, DeriveInput, Expr, Field, FieldMutability, Fields, FieldsNamed, GenericArgument, GenericParam, ItemStruct, Meta, MetaList, PathArguments, PathSegment, QSelf, Token, Type, TypePath, Visibility, parse_macro_input, parse_quote, Attribute, ExprLit, Lit, LitStr, parse_quote_spanned};
 use syn::{bracketed, spanned::Spanned};
 use syn::{
     parse::{Parse, ParseStream},
@@ -193,7 +186,7 @@ fn extract_component_info(
         ExtractComponentInfoError::BadType(format!("{}", field.ty.clone().into_token_stream()))
     })?;
 
-    Ok((component_attr.span(), ty, binding_info))
+    Ok((component_attr.meta.span(), ty, binding_info))
 }
 
 fn component_build_expression(
@@ -204,7 +197,7 @@ fn component_build_expression(
 ) -> TokenStream2 {
     let builder_name = Ident::new(
         &format!("{}Builder", ty.path.segments.last().unwrap().ident),
-        span.clone(),
+        *span,
     );
 
     let mut bindings = TokenStream2::new();
@@ -251,6 +244,46 @@ fn extract_param_field_from_meta_list(list: &MetaList) -> Result<Vec<Field>, Err
     Ok(punctuated.into_iter().collect())
 }
 
+fn extract_doc_content(attribute: &Attribute) -> Result<LitStr, Error> {
+    let name_value = attribute.meta.require_name_value()?;
+    match &name_value.value {
+        Expr::Lit(ExprLit{lit: Lit::Str(str), .. }) => Ok(str.clone()),
+        o => Err(Error::Other(format!("String don't found in doc attr. There was: \"{}\"", o.to_token_stream())))
+    }
+}
+
+fn quote_doc(attribute: &Attribute) -> Result<Attribute, Error> {
+    let str = extract_doc_content(attribute)?;
+    let quoted_str = format!("> {}", str.value());
+    let new_lit = LitStr::new(&quoted_str, str.span());
+
+    let new_attr = parse_quote_spanned!(attribute.span() => #[doc = #new_lit]);
+
+    Ok(new_attr)
+}
+
+fn quote_docs(doc_attrs: Vec<&Attribute>) -> Vec<Attribute> {
+    if doc_attrs.is_empty() {
+        return vec![];
+    }
+
+    let quoted = doc_attrs
+        .iter()
+        .flat_map(|s| quote_doc(s).ok().into_iter());
+
+    let prefix = [
+      parse_quote!(#[doc = ""]),
+      parse_quote!(#[doc = "Component documentation:"]),
+      parse_quote!(#[doc = ""]),
+    ];
+
+    let suffix = [parse_quote!(#[doc = ""])];
+
+    let result = prefix.into_iter().chain(quoted).chain(suffix.into_iter()).collect();
+
+    result
+}
+
 pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
     let prefix = lc_sim_core_prefix();
     let input = parse_macro_input!(item as DeriveInput);
@@ -285,6 +318,10 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
             });
         }
     };
+
+    let doc_attrs = input.attrs.iter()
+        .filter(|a| is_doc_attr(a))
+        .collect::<Vec<_>>();
 
     let mut inputs_and_outputs = vec![];
     let mut signals = vec![];
@@ -424,7 +461,9 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
 
     builder_fields.push((
         Field {
-            attrs: vec![],
+            attrs: vec![parse_quote!(
+                #[doc = "Phantom field meant to capture all possible generic parameters. Always added, even for non-generic components."]
+            )],
             vis: Visibility::Public(Default::default()),
             mutability: FieldMutability::None,
             ident: Ident::new("_phantom", Span::call_site()).into(),
@@ -447,7 +486,7 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         Fields::Named(_) => Fields::Named(FieldsNamed {
             brace_token: Default::default(),
             named: Punctuated::from_iter(builder_fields.iter().map(|(orig, _)| Field {
-                attrs: vec![],
+                attrs: orig.attrs.iter().filter(|a| is_doc_attr(a)).cloned().collect(),
                 ..orig.clone()
             })),
         }),
@@ -466,9 +505,17 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
         }
     };
 
+    let quoted_doc = quote_docs(doc_attrs);
+    let doc_head_str = format!("Builder for [`{}`]", ty_name);
+    let doc_head = [parse_quote!(#[doc = #doc_head_str])];
+    let doc_attrs = doc_head
+        .into_iter()
+        .chain(quoted_doc)
+        .collect();
+
     let builder_struct = ItemStruct {
-        attrs: vec![],
-        vis: Visibility::Public(Default::default()),
+        attrs: doc_attrs,
+        vis: input.vis.clone(),
         struct_token: Default::default(),
         ident: builder_name.clone(),
         generics: input.generics.clone(),

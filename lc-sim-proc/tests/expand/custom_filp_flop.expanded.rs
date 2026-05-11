@@ -31,11 +31,13 @@ impl<'__lc_component_lt> ::lc_sim::core::Component<'__lc_component_lt> for FlipF
             );
     }
 }
-pub struct FlipFlopBuilder {
+///Builder for [`FlipFlop`]
+struct FlipFlopBuilder {
     pub clk_i: InputSignal<bool>,
     pub rst_i: InputSignal<bool>,
     pub input_i: InputSignal<u8>,
     pub state_o: OutputSignal<u8>,
+    ///Phantom field meant to capture all possible generic parameters. Always added, even for non-generic components.
     pub _phantom: std::marker::PhantomData<()>,
 }
 #[automatically_derived]
@@ -146,7 +148,9 @@ impl<'__lc_component_lt> ::lc_sim::core::Component<'__lc_component_lt> for TestB
         }
     }
 }
-pub struct TestBenchBuilder {
+///Builder for [`TestBench`]
+struct TestBenchBuilder {
+    ///Phantom field meant to capture all possible generic parameters. Always added, even for non-generic components.
     pub _phantom: std::marker::PhantomData<()>,
 }
 #[automatically_derived]

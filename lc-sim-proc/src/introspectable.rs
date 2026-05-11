@@ -1,7 +1,7 @@
-use crate::utils::{is_component_field, is_input_signal, is_signal_field, lc_sim_core_prefix};
+use crate::utils::{is_component_field, is_input_signal, is_signal_field, lc_sim_core_prefix, span_for_field};
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span, TokenStream as TokenStream2};
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
     Data, DeriveInput, GenericParam, Lifetime, LifetimeParam, Path, PathSegment, Token, TraitBound,
@@ -59,7 +59,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
         Data::Struct(ref data) => data,
         _ => {
             let msg = format!(
-                "{ty_name} is not a struct. Only structs are supported for automatic Buildable derivation."
+                "{ty_name} is not a struct. Only structs are supported for automatic Introspectable derivation."
             );
             return TokenStream::from(quote! {
                 compile_error!(#msg)
@@ -84,6 +84,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
     let signals_empty = signals.is_empty();
 
     for (no, field) in signals {
+        let f_span = span_for_field(field);
         let f_name = field
             .ident
             .clone()
@@ -99,7 +100,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
         };
 
         if is_array_type {
-            signal_registrations.extend(quote! {
+            signal_registrations.extend(quote_spanned! { f_span =>
                 for (no, s) in component.#f_name.iter().enumerate() {
                     introspection_listener.new_signal_created(
                         simulation_api.get_current_context(),
@@ -109,7 +110,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 }
             });
 
-            signal_processes.extend(quote! {
+            signal_processes.extend(quote_spanned! { f_span =>
                 for no in 0..component.borrow().#f_name.len() {
                     simulation_api.spawn_process(
                         #prefix::box_future(
@@ -125,7 +126,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 }
             })
         } else {
-            signal_registrations.extend(quote! {
+            signal_registrations.extend(quote_spanned! { f_span =>
                 introspection_listener.new_signal_created(
                     simulation_api.get_current_context(),
                     #f_name_str,
@@ -133,7 +134,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 );
             });
 
-            signal_processes.extend(quote! {
+            signal_processes.extend(quote_spanned! { f_span =>
                 simulation_api.spawn_process(
                     #prefix::box_future(
                         #prefix::introspection_process_for_signal(
@@ -152,12 +153,13 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
     let mut component_registrations = TokenStream2::new();
 
     for (no, field) in components {
+        let f_span = span_for_field(field);
         let f_name = field
             .ident
             .clone()
             .unwrap_or_else(|| Ident::new(&format!("{no}"), field.ty.span()));
         let f_name_str = f_name.to_string();
-        component_registrations.extend(quote! {
+        component_registrations.extend(quote_spanned! { f_span =>
             {
                 let sub = component.borrow().#f_name.clone();
                 #prefix::Introspectable::register_introspection(

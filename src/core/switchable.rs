@@ -1,7 +1,21 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Trait which helps to move simulation to the next step.
+///
+/// It can be implemented by [`Switchable`](crate#switchable-trait-derivation) derive macro.
+///
+/// See [`switch()`](Self::switch)
 pub trait Switchable {
+
+    /// Moves simulation to the next step.
+    ///
+    /// For [components](super::Component) this function should execute `switch` on all subcomponents
+    /// and on [signals](super::Signal) defined in this component.
+    ///
+    /// For [signals](super::Signal) this function copies [`next`](super::ReadableSignal::next) to
+    /// [`current`](super::ReadableSignal::current) and sets [`changed`](super::ReadableSignal::changed) flag
+    /// accordingly.
     fn switch(&self);
 }
 

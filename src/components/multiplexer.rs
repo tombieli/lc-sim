@@ -2,6 +2,15 @@ use crate::core::*;
 use lc_sim_proc::*;
 use std::{cell::RefCell, rc::Rc};
 
+/// Multiplexer which forwards selected input to output.
+///
+/// Generic parameters:
+///
+/// - `S` - Number of input data signals.
+/// - `A` - an address type, anything convertable to [`usize`]. For instance [`u8`].
+/// - `T` - transferred data type. Anything that can be a normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
+///
+/// For input and output signals definition see [`MultiplexerBuilder`].
 #[derive(Switchable, Component, Buildable)]
 #[cfg_attr(feature = "introspection", derive(Introspectable))]
 #[processes(multiplexer_process)]
@@ -10,9 +19,13 @@ pub struct Multiplexer<
     A: Into<usize> + Default + SignalData,
     T: Default + SignalData,
 > {
+    /// Address of chosen input
     adr_i: InputSignal<A>,
     #[input]
+    /// Input signals
     data_i: [InputSignal<T>; S],
+    /// Output data which equal to [`data_i`](Self::data_i)\[[`adr_i`](Self::adr_i)\] if [`adr_i`](Self::adr_i) < `S`,
+    /// otherwise output is set to [`Default::default`].
     data_o: OutputSignal<T>,
 }
 

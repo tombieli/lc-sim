@@ -1,18 +1,31 @@
 use std::fmt::{Debug, Display, Formatter};
 use std::iter;
 
+/// Trait describing bounds required for types used in [signals](super::Signal).
+///
+/// Signal data needs to be [cloned](Clone::clone) to copy state between [`next`](super::ReadableSignal::next)
+/// and [`current`](super::ReadableSignal::current). [`PartialEq`] is required to examine if state were
+/// really changed and set [`changed`](super::ReadableSignal::changed) flag.
+///
+/// Functions and a constant defined in trait are used for debug purposes mainly by [`IntrospectionListener`](super::super::IntrospectionListener).
 pub trait SignalData: Clone + PartialEq {
+
+    /// Size of data type in bits.
     const WIDTH: usize;
 
+    /// Returns bits number `index`. If `index` is out of scope it returns [`None`](None).
     fn get_bit(&self, index: usize) -> Option<bool>;
 
+    /// Returns optional description as something which can displayed as text. See [`Display`].
     fn description(&self) -> Option<impl Display> ;
 
+    /// Returns iterator which iterates over bits in order from 0 to [`Self::WIDTH`] - 1.
     fn bit_iter(&self) -> impl Iterator<Item = bool> {
         (0..Self::WIDTH).filter_map(|i| self.get_bit(i))
     }
 }
 
+/// Utility struct which implements [`Display`] trait and does absolutely nothing. Used as stub.
 pub struct DisplayUnit;
 
 impl Display for DisplayUnit {
@@ -21,6 +34,7 @@ impl Display for DisplayUnit {
     }
 }
 
+/// Wrapper struct which implements [`Display`] trait using [`Debug`] trait.
 pub struct DisplayDebug<'a, T: Debug>(&'a T);
 
 impl<'a, T: Debug> Display for DisplayDebug<'a, T> {
@@ -153,6 +167,28 @@ impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7), E}
 impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8), E}
 impl_for_tuple! {(t1: T1, t2: T2, t3: T3, t4: T4, t5: T5, t6: T6, t7: T7, t8: T8, t9: T9), E}
 
+/// Wrapper struct for displaying limited number of bits.
+///
+/// For instance if we want to display only two youngest bits from u8 we can do:
+///
+/// ```rust
+/// use lc_sim::core::*;
+///
+/// let masked = Masked::<_, 2, 0>(5u8);
+/// let bits: Vec<bool> = masked.bit_iter().collect();
+///
+/// assert_eq!(bits, [true, false]); // Testing for bits 01.
+/// ```
+///
+/// However, we can choose some bits in the middle:
+/// ```rust
+/// use lc_sim::core::*;
+///
+/// let masked = Masked::<_, 2, 1>(5u8);
+/// let bits: Vec<bool> = masked.bit_iter().collect();
+///
+/// assert_eq!(bits, [false, true]); // Testing for bits 10.
+/// ```
 #[derive(Default, Clone, PartialEq)]
 pub struct Masked<T: SignalData, const N: usize, const OFF: usize = 0> (pub T);
 

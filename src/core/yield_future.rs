@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 #[derive(Default)]
-pub struct YieldFuture {
+pub(crate) struct YieldFuture {
     ready: bool,
 }
 
