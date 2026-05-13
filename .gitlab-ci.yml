@@ -1,0 +1,6 @@
+test:
+  stage: test
+  image: rust:1-alpine3.23
+  script:
+    - cargo build --verbose
+    - cargo test --verbose
