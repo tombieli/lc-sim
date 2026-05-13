@@ -1,6 +1,13 @@
 test:
   stage: test
   image: rust:1-alpine3.23
+  before_script:
+    - cargo install --root . cargo2junit
   script:
     - cargo build --verbose
-    - cargo test --verbose
+    - cargo test -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - report.xml
