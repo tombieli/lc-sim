@@ -1,0 +1,26 @@
+test:
+  stage: test
+  image: rustlang/rust:nightly-slim
+  before_script:
+    - cargo install --root . cargo2junit
+  script:
+    - cargo build
+    - cargo test -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - report.xml
+
+build-docs:
+  stage: deploy
+  image: rust:1-alpine3.23
+  before_script:
+    - apk add curl zip
+  script:
+    - cargo doc -p lc-sim --all-features --no-deps
+    - zip -9 -r lc-sim-docs.zip target/doc
+    - |
+      curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           --upload-file lc-sim-docs.zip \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/lc-sim-docs/${CI_COMMIT_REF_NAME}/lc-sim-docs.zip"
