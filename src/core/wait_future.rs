@@ -18,7 +18,7 @@ impl WaitCallbackState {
     }
 }
 
-/// Internal future implementation used by [`process`](crate::prelude::process) macro.
+/// Internal future implementation used by [`process`](crate#process-attribute-macro) macro.
 #[derive(Default)]
 pub struct WaitFuture {
     state: Arc<Mutex<WaitCallbackState>>,
