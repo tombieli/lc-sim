@@ -246,6 +246,14 @@ where
     state: Rc<SignalState<T>>,
 }
 
+impl<T: SignalData> OutputSignal<T> {
+    pub(crate) fn as_signal(&self) -> Signal<T> {
+        Signal {
+            state: self.state.clone(),
+        }
+    }
+}
+
 impl<T: SignalData> private::SignalStateBound<T, private::WriteMode> for OutputSignal<T> {
     fn signal_state(&self) -> &SignalState<T> {
         &self.state
