@@ -3,8 +3,19 @@ name = "lc-sim"
 version = "0.1.0"
 edition = "2024"
 
+[[example]]
+name = "counter_test_bench"
+path = "examples/counter_test_bench.rs"
+required-features = ["self-contained-tb"]
+
 [features]
-introspection = []
+introspection = [
+    "chrono"
+]
+self-contained-tb = [
+    "introspection",
+    "clap"
+]
 
 [workspace]
 members = [
@@ -13,6 +24,8 @@ members = [
 
 [dependencies]
 lc-sim-proc = { path = "lc-sim-proc" }
+chrono = { version = "0.4.44", optional = true }
+clap = { version = "4.6.0", features = ["default", "derive"], optional = true }
 
 [dev-dependencies]
 async-std = { version = "1.13.0", features = ["attributes"] }
