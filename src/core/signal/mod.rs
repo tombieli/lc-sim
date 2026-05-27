@@ -247,6 +247,7 @@ where
 }
 
 impl<T: SignalData> OutputSignal<T> {
+    #[allow(unused)]
     pub(crate) fn as_signal(&self) -> Signal<T> {
         Signal {
             state: self.state.clone(),
