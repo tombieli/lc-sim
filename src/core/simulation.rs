@@ -3,7 +3,7 @@ use std::cell::{Ref, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -314,7 +314,7 @@ impl<'a, C: Component<'a> + 'a> Simulation<'a, C> {
 struct SimulationApiImpl<'a> {
     time_elapsed: Rc<RefCell<Duration>>,
     wait_sender: Sender<(Duration, Arc<Mutex<WaitCallbackState>>)>,
-    tasks: Rc<RefCell<HashMap<TaskId, RefCell<Task<'a>>>>>,
+    tasks: Weak<RefCell<HashMap<TaskId, RefCell<Task<'a>>>>>,
     id_provider: Rc<AtomicUsize>,
 }
 
@@ -341,7 +341,7 @@ impl<'a> SimulationApi<'a> {
             implementation: SimulationApiImpl {
                 time_elapsed,
                 wait_sender,
-                tasks,
+                tasks: Rc::downgrade(&tasks),
                 id_provider,
             },
         }
@@ -375,7 +375,9 @@ impl<'a> SimulationApi<'a> {
             .id_provider
             .fetch_add(1, Ordering::Relaxed) as TaskId;
         let task = RefCell::new(Task::new(future));
-        self.implementation.tasks.borrow_mut().insert(id, task);
+        let tasks = self.implementation.tasks.upgrade()
+            .expect("Failed to get tasks collection. Is simulation dropped?");
+        tasks.borrow_mut().insert(id, task);
     }
 
     /// Gets current context in components tree.

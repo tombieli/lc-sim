@@ -1,4 +1,4 @@
-use crate::core::{Component, ReadableSignal, SignalData, SignalSubscribers, SimulationApi};
+use crate::core::{Component, OutputSignal, ReadableSignal, SignalData, SignalSubscribers, SimulationApi};
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::rc::Rc;
@@ -47,45 +47,122 @@ pub trait Introspectable<'a, I: IntrospectionListener>: Component<'a> {
     );
 }
 
-/// Utility function which registers introspecting process for signal in simulation.
-///
-/// Used by [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
-pub async fn introspection_process_for_signal<
-    'a,
-    IL: IntrospectionListener,
-    I: Introspectable<'a, IL>,
-    T: SignalData,
-    S: ReadableSignal<T>,
-    F: Fn(&I) -> &S,
->(
-    component: Rc<RefCell<I>>,
-    signal_getter: F,
-    simulation_api: SimulationApi<'a>,
-    introspection_listener: Rc<RefCell<IL>>,
-    signal_name: impl AsRef<str>,
-) {
-    let signal_name = signal_name.as_ref();
-    loop {
-        {
-            let f = SignalSubscribers::wait_for_event_on_any(&[
-                signal_getter(&component.borrow()).subscribers()
-            ]);
-            f.await;
-        }
-        {
-            let mut introspection_listener = introspection_listener.borrow_mut();
-            let component = component.borrow();
-            let signal = signal_getter(&component);
-            let signal_data = signal.current_ref();
-            introspection_listener.signal_value_changed(
-                &simulation_api.time_elapsed(),
-                simulation_api.get_current_context(),
-                signal_name,
-                signal_data.deref(),
-            );
+/// Helper trait for [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
+pub trait IntrospectionHelperExt<T, S> {
+    /// Utility function which registers introspecting process for signal in simulation.
+    ///
+    /// Used by [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
+    #[allow(async_fn_in_trait)]
+    async fn introspection_process_for_signal<
+        'a,
+        IL: IntrospectionListener,
+        I: Introspectable<'a, IL>,
+        F: Fn(&I) -> &S,
+    > (
+        component: Rc<RefCell<I>>,
+        signal_getter: F,
+        simulation_api: SimulationApi<'a>,
+        introspection_listener: Rc<RefCell<IL>>,
+        signal_name: impl AsRef<str>,
+    );
+
+    fn new_signal_created<IL: IntrospectionListener>(
+        il: &mut IL,
+        context: &[&'static str],
+        name: impl AsRef<str>,
+        signal: &S
+    );
+}
+
+/// Helper struct [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
+pub struct ReadableSignalIntrospectionHelper;
+
+impl<T: SignalData, S: ReadableSignal<T>> IntrospectionHelperExt<T, S> for ReadableSignalIntrospectionHelper {
+    async fn introspection_process_for_signal<
+        'a,
+        IL: IntrospectionListener,
+        I: Introspectable<'a, IL>,
+        F: Fn(&I) -> &S,
+    >(
+        component: Rc<RefCell<I>>,
+        signal_getter: F,
+        simulation_api: SimulationApi<'a>,
+        introspection_listener: Rc<RefCell<IL>>,
+        signal_name: impl AsRef<str>,
+    ) {
+        let signal_name = signal_name.as_ref();
+        loop {
+            {
+                let f = SignalSubscribers::wait_for_event_on_any(&[
+                    signal_getter(&component.borrow()).subscribers()
+                ]);
+                f.await;
+            }
+            {
+                let mut introspection_listener = introspection_listener.borrow_mut();
+                let component = component.borrow();
+                let signal = signal_getter(&component);
+                let signal_data = signal.current_ref();
+                introspection_listener.signal_value_changed(
+                    &simulation_api.time_elapsed(),
+                    simulation_api.get_current_context(),
+                    signal_name,
+                    signal_data.deref(),
+                );
+            }
         }
     }
+
+    fn new_signal_created<IL: IntrospectionListener>(il: &mut IL, context: &[&'static str], name: impl AsRef<str>, signal: &S) {
+        il.new_signal_created(context, name, signal);
+    }
 }
+
+/// Helper struct [`Introspectable`](crate#introspectable-trait-derivation) derive macro.
+pub struct OutputSignalIntrospectionHelper;
+
+impl<T: SignalData> IntrospectionHelperExt<T, OutputSignal<T>> for OutputSignalIntrospectionHelper {
+    async fn introspection_process_for_signal<
+        'a,
+        IL: IntrospectionListener,
+        I: Introspectable<'a, IL>,
+        F: Fn(&I) -> &OutputSignal<T>,
+    >(
+        component: Rc<RefCell<I>>,
+        signal_getter: F,
+        simulation_api: SimulationApi<'a>,
+        introspection_listener: Rc<RefCell<IL>>,
+        signal_name: impl AsRef<str>,
+    ) {
+        let signal_name = signal_name.as_ref();
+        loop {
+            {
+                let f = SignalSubscribers::wait_for_event_on_any(&[
+                    signal_getter(&component.borrow()).as_signal().subscribers()
+                ]);
+                f.await;
+            }
+            {
+                let mut introspection_listener = introspection_listener.borrow_mut();
+                let component = component.borrow();
+                let signal = signal_getter(&component).as_signal();
+                let signal_data = signal.current_ref();
+                introspection_listener.signal_value_changed(
+                    &simulation_api.time_elapsed(),
+                    simulation_api.get_current_context(),
+                    signal_name,
+                    signal_data.deref(),
+                );
+            }
+        }
+    }
+
+    fn new_signal_created<IL: IntrospectionListener>(il: &mut IL, context: &[&'static str], name: impl AsRef<str>, signal: &OutputSignal<T>) {
+        let signal = signal.as_signal();
+        il.new_signal_created(context, name, &signal);
+    }
+}
+
 
 #[cfg(test)]
 mod tests {

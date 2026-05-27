@@ -1,4 +1,4 @@
-use crate::utils::{is_component_field, is_input_signal, is_signal_field, lc_sim_core_prefix, span_for_field};
+use crate::utils::{is_component_field, is_input_signal, is_output_signal, is_signal_field, lc_sim_core_prefix, span_for_field};
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span, TokenStream as TokenStream2};
 use quote::{quote, quote_spanned};
@@ -72,8 +72,12 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
 
     for (no, field) in data.fields.iter().enumerate() {
         if is_input_signal(field) || is_signal_field(field) {
-            signals.push((no, field));
-        } else if is_component_field(field) {
+            signals.push((no, field, false));
+        }
+        else if is_output_signal(field) {
+            signals.push((no, field, true));
+        }
+        else if is_component_field(field) {
             components.push((no, field));
         }
     }
@@ -83,7 +87,10 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
 
     let signals_empty = signals.is_empty();
 
-    for (no, field) in signals {
+    let readable_helper = Ident::new("ReadableSignalIntrospectionHelper", Span::call_site());
+    let output_helper = Ident::new("OutputSignalIntrospectionHelper", Span::call_site());
+
+    for (no, field, is_output) in signals {
         let f_span = span_for_field(field);
         let f_name = field
             .ident
@@ -99,10 +106,13 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
             _ => false,
         };
 
+        let helper = if is_output { &output_helper } else { &readable_helper};
+
         if is_array_type {
             signal_registrations.extend(quote_spanned! { f_span =>
                 for (no, s) in component.#f_name.iter().enumerate() {
-                    introspection_listener.new_signal_created(
+                    #prefix::#helper::new_signal_created(
+                        introspection_listener.deref_mut(),
                         simulation_api.get_current_context(),
                         format!("{}_{}",#f_name_str, no),
                         s
@@ -114,7 +124,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 for no in 0..component.borrow().#f_name.len() {
                     simulation_api.spawn_process(
                         #prefix::box_future(
-                            #prefix::introspection_process_for_signal(
+                            #prefix::#helper::introspection_process_for_signal(
                                 component.clone(),
                                 move |c| &c.#f_name[no],
                                 simulation_api.clone(),
@@ -127,7 +137,8 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
             })
         } else {
             signal_registrations.extend(quote_spanned! { f_span =>
-                introspection_listener.new_signal_created(
+                #prefix::#helper::new_signal_created(
+                    introspection_listener.deref_mut(),
                     simulation_api.get_current_context(),
                     #f_name_str,
                     &component.#f_name
@@ -137,7 +148,7 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
             signal_processes.extend(quote_spanned! { f_span =>
                 simulation_api.spawn_process(
                     #prefix::box_future(
-                        #prefix::introspection_process_for_signal(
+                        #prefix::#helper::introspection_process_for_signal(
                             component.clone(),
                             |c| &c.#f_name,
                             simulation_api.clone(),
@@ -192,6 +203,8 @@ pub fn derive_introspectable_impl(item: TokenStream) -> TokenStream {
                 simulation_api: #prefix::SimulationApi<#component_lt>,
                 introspection_listener: std::rc::Rc<std::cell::RefCell<#introspection_listener_ident>>,
             ) {
+                use std::ops::DerefMut;
+                use #prefix::IntrospectionHelperExt;
                 {
                     let mut introspection_listener = introspection_listener.borrow_mut();
                     introspection_listener.initializing_new_component(simulation_api.get_current_context());

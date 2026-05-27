@@ -1,10 +1,22 @@
+use crate::core::*;
 #[cfg(feature = "introspection")]
 mod introspectors;
 
 #[cfg(feature = "introspection")]
 pub use introspectors::*;
 
-use crate::core::*;
+#[cfg(feature = "introspection")]
+mod vcd_introspector;
+
+#[cfg(feature = "introspection")]
+pub use vcd_introspector::*;
+
+#[cfg(feature = "self-contained-tb")]
+mod self_contained_tb;
+
+#[cfg(feature = "self-contained-tb")]
+pub use self_contained_tb::*;
+
 #[cfg(feature = "introspection")]
 use std::cell::RefCell;
 #[cfg(feature = "introspection")]

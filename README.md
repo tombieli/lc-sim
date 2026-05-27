@@ -503,7 +503,7 @@ fn main() {}
 
 ## `Introspectable` trait derivation
 
-[`Introspectable` trait](core::Introspectable) allows to debug components with some instrospector like [`PrintIntrospector`](test_utils::PrintIntrospector).
+[`Introspectable` trait](core::Introspectable) allows to debug components with some instrospector like [`PrintIntrospector`](test_utils::PrintIntrospector) or [`VcdIntrospectior`](test_utils::VcdIntrospectior).
 To use it mark your component (and subcomponents) with `#[derive(Introspectable)]`, ensure that you opt in for `introspection` feature in this crate,
 and create simulation with [`Simulation::new_with_introspection`](core::Simulation::new_with_introspection) 
 or [`Simulation::new_with_component_and_introspection`](core::Simulation::new_with_component_and_introspection) function.
