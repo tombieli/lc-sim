@@ -2,7 +2,7 @@ test:
   stage: test
   image: rustlang/rust:nightly-slim
   before_script:
-    - cargo install --root . cargo2junit
+    - cargo install --root . cargo2junit cargo-expand
   script:
     - cargo build
     - cargo test -p lc-sim -p lc-sim-proc --all-features -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
