@@ -63,6 +63,8 @@ impl<
         simulation_api: ::lc_sim::core::SimulationApi<'__lc_component_lt>,
         introspection_listener: std::rc::Rc<std::cell::RefCell<__IL>>,
     ) {
+        use std::ops::DerefMut;
+        use ::lc_sim::core::IntrospectionHelperExt;
         {
             let mut introspection_listener = introspection_listener.borrow_mut();
             introspection_listener
@@ -71,7 +73,7 @@ impl<
         simulation_api
             .spawn_process(
                 ::lc_sim::core::box_future(
-                    ::lc_sim::core::introspection_process_for_signal(
+                    ::lc_sim::core::ReadableSignalIntrospectionHelper::introspection_process_for_signal(
                         component.clone(),
                         |c| &c.clk_i,
                         simulation_api.clone(),
@@ -84,7 +86,7 @@ impl<
             simulation_api
                 .spawn_process(
                     ::lc_sim::core::box_future(
-                        ::lc_sim::core::introspection_process_for_signal(
+                        ::lc_sim::core::ReadableSignalIntrospectionHelper::introspection_process_for_signal(
                             component.clone(),
                             move |c| &c.state[no],
                             simulation_api.clone(),
@@ -99,28 +101,46 @@ impl<
                     ),
                 );
         }
+        simulation_api
+            .spawn_process(
+                ::lc_sim::core::box_future(
+                    ::lc_sim::core::OutputSignalIntrospectionHelper::introspection_process_for_signal(
+                        component.clone(),
+                        |c| &c.out_o,
+                        simulation_api.clone(),
+                        introspection_listener.clone(),
+                        "out_o",
+                    ),
+                ),
+            );
         {
             let mut introspection_listener = introspection_listener.borrow_mut();
             let component = component.borrow();
-            introspection_listener
-                .new_signal_created(
-                    simulation_api.get_current_context(),
-                    "clk_i",
-                    &component.clk_i,
-                );
+            ::lc_sim::core::ReadableSignalIntrospectionHelper::new_signal_created(
+                introspection_listener.deref_mut(),
+                simulation_api.get_current_context(),
+                "clk_i",
+                &component.clk_i,
+            );
             for (no, s) in component.state.iter().enumerate() {
-                introspection_listener
-                    .new_signal_created(
-                        simulation_api.get_current_context(),
-                        ::alloc::__export::must_use({
-                            let res = ::alloc::fmt::format(
-                                format_args!("{0}_{1}", "state", no),
-                            );
-                            res
-                        }),
-                        s,
-                    );
+                ::lc_sim::core::ReadableSignalIntrospectionHelper::new_signal_created(
+                    introspection_listener.deref_mut(),
+                    simulation_api.get_current_context(),
+                    ::alloc::__export::must_use({
+                        let res = ::alloc::fmt::format(
+                            format_args!("{0}_{1}", "state", no),
+                        );
+                        res
+                    }),
+                    s,
+                );
             }
+            ::lc_sim::core::OutputSignalIntrospectionHelper::new_signal_created(
+                introspection_listener.deref_mut(),
+                simulation_api.get_current_context(),
+                "out_o",
+                &component.out_o,
+            );
         }
         let mut introspection_listener = introspection_listener.borrow_mut();
         introspection_listener
@@ -213,6 +233,8 @@ impl<
         simulation_api: ::lc_sim::core::SimulationApi<'__lc_component_lt>,
         introspection_listener: std::rc::Rc<std::cell::RefCell<__IL>>,
     ) {
+        use std::ops::DerefMut;
+        use ::lc_sim::core::IntrospectionHelperExt;
         {
             let mut introspection_listener = introspection_listener.borrow_mut();
             introspection_listener
@@ -221,7 +243,7 @@ impl<
         simulation_api
             .spawn_process(
                 ::lc_sim::core::box_future(
-                    ::lc_sim::core::introspection_process_for_signal(
+                    ::lc_sim::core::ReadableSignalIntrospectionHelper::introspection_process_for_signal(
                         component.clone(),
                         |c| &c.clk,
                         simulation_api.clone(),
@@ -233,7 +255,7 @@ impl<
         simulation_api
             .spawn_process(
                 ::lc_sim::core::box_future(
-                    ::lc_sim::core::introspection_process_for_signal(
+                    ::lc_sim::core::ReadableSignalIntrospectionHelper::introspection_process_for_signal(
                         component.clone(),
                         |c| &c.out,
                         simulation_api.clone(),
@@ -245,18 +267,18 @@ impl<
         {
             let mut introspection_listener = introspection_listener.borrow_mut();
             let component = component.borrow();
-            introspection_listener
-                .new_signal_created(
-                    simulation_api.get_current_context(),
-                    "clk",
-                    &component.clk,
-                );
-            introspection_listener
-                .new_signal_created(
-                    simulation_api.get_current_context(),
-                    "out",
-                    &component.out,
-                );
+            ::lc_sim::core::ReadableSignalIntrospectionHelper::new_signal_created(
+                introspection_listener.deref_mut(),
+                simulation_api.get_current_context(),
+                "clk",
+                &component.clk,
+            );
+            ::lc_sim::core::ReadableSignalIntrospectionHelper::new_signal_created(
+                introspection_listener.deref_mut(),
+                simulation_api.get_current_context(),
+                "out",
+                &component.out,
+            );
         }
         {
             let sub = component.borrow().rom.clone();
