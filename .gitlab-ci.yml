@@ -5,7 +5,7 @@ test:
     - cargo install --root . cargo2junit
   script:
     - cargo build
-    - cargo test -p lc-sim --all-features -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
+    - cargo test -p lc-sim -p lc-sim-proc --all-features -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
   artifacts:
     when: always
     reports:
