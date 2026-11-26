@@ -92,10 +92,7 @@ impl<
                             simulation_api.clone(),
                             introspection_listener.clone(),
                             ::alloc::__export::must_use({
-                                let res = ::alloc::fmt::format(
-                                    format_args!("{0}_{1}", "state", no),
-                                );
-                                res
+                                ::alloc::fmt::format(format_args!("{0}_{1}", "state", no))
                             }),
                         ),
                     ),
@@ -127,10 +124,7 @@ impl<
                     introspection_listener.deref_mut(),
                     simulation_api.get_current_context(),
                     ::alloc::__export::must_use({
-                        let res = ::alloc::fmt::format(
-                            format_args!("{0}_{1}", "state", no),
-                        );
-                        res
+                        ::alloc::fmt::format(format_args!("{0}_{1}", "state", no))
                     }),
                     s,
                 );
@@ -152,6 +146,9 @@ struct WrappedParameter {
 }
 #[automatically_derived]
 impl ::core::marker::Copy for WrappedParameter {}
+#[automatically_derived]
+#[doc(hidden)]
+unsafe impl ::core::clone::TrivialClone for WrappedParameter {}
 #[automatically_derived]
 impl ::core::clone::Clone for WrappedParameter {
     #[inline]

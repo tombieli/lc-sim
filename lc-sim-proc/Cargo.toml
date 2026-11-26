@@ -12,7 +12,7 @@ proc-macro = true
 
 [[test]]
 name = "expand_tests"
-path = "tests/tests.rs"
+path = "tests/expand_tests.rs"
 
 [[test]]
 name = "counter"

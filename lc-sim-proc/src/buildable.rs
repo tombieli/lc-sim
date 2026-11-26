@@ -490,11 +490,6 @@ pub fn derive_buildable_impl(item: TokenStream) -> TokenStream {
                 ..orig.clone()
             })),
         }),
-        // Fields::Unnamed(_) => Fields::Unnamed(FieldsUnnamed{
-        //     paren_token: Default::default(),
-        //     unnamed: Punctuated::from_iter(builder_fields.drain(..)),
-        // }),
-        // Fields::Unit => Fields::Unit
         _ => {
             let msg = format!(
                 "{ty_name} is not a struct with named fields. Only structs with named fields are supported for automatic Buildable derivation."
