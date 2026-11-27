@@ -1,7 +1,10 @@
 # LC Sim
 
 LC Sim is logic circuit simulation utility written in Rust. In its main principles is imitating VHDL.
-Simulation written with this framework are probably not synthesable ☹. 
+
+Author: Tomasz Bieliński, Gdańsk University of Technology, Poland
+
+E-mail: <tomasz.bielinski@pg.gda.pl>
 
 # Main concepts
 

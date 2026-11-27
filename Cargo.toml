@@ -4,7 +4,7 @@ authors = [
     "Tomasz Bieliński <tomasz.bielinski@pg.edu.pl>"
 ]
 license = "MIT"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 
 [[example]]
