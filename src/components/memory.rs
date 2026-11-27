@@ -11,7 +11,7 @@ use lc_sim_proc::Introspectable;
 /// Generic parameters:
 ///
 /// - `A` - an address type, anything convertable to [`usize`]. For instance [`u8`].
-/// - `D` - stored data type. Anything that can be an normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
+/// - `D` - stored data type. Anything that can be a normal signal and need to have [`Default`] trait implementation. For instance [`u32`].
 /// - `DC` - any type thant can be referenced as a slice of `D`. For instance `Vec<u32>`.
 ///
 /// For input and output signals definition see [`MemoryBuilder`].

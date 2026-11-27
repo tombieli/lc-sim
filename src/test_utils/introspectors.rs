@@ -61,7 +61,7 @@ impl IntrospectionListener for PrintIntrospector {
     }
 }
 
-/// Instrospector which does nothing but using [`black_box`] function. It could be used to check
+/// Introspector which does nothing but using [`black_box`] function. It could be used to check
 /// performance impact due to introspector usage.
 pub struct NopBlackBoxIntrospector;
 
