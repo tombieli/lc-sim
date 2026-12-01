@@ -11,7 +11,7 @@
   "license": "MIT",
   "related_identifiers": [
     {
-      "relation": "",
+      "relation": "isSupplementTo",
       "identifier": "https://github.com/tombieli/lc-sim"
     }
   ],
