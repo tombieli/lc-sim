@@ -5,6 +5,14 @@ authors = [
 ]
 license = "MIT"
 version = "1.0.0"
+repository = "https://github.com/tombieli/lc-sim"
+description = "Logic circuit simulation utility written in Rust."
+keywords = [
+    "logic-circuit",
+    "simulation",
+    "hardware",
+    "digital-logic"
+]
 edition = "2024"
 
 [[example]]

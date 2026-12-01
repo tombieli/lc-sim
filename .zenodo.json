@@ -1,0 +1,26 @@
+{
+  "title": "Logic Circuit Simulation Library - lc-sim",
+  "description": "Logic circuit simulation utility written in Rust.",
+  "creators": [
+    {
+      "name": "Bieliński, Tomasz",
+      "affiliation": "Gdańsk University of Technology",
+      "orcid": "0000-0003-2231-5858"
+    }
+  ],
+  "license": "MIT",
+  "related_identifiers": [
+    {
+      "relation": "",
+      "identifier": "https://github.com/tombieli/lc-sim"
+    }
+  ],
+  "upload_type": "software",
+  "keywords": [
+    "logic circuit",
+    "simulation",
+    "Rust",
+    "hardware",
+    "digital logic",
+  ]
+}

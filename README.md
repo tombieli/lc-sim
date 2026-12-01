@@ -6,6 +6,30 @@ Author: Tomasz Bieliński, Gdańsk University of Technology, Poland
 
 E-mail: <tomasz.bielinski@pg.gda.pl>
 
+## Usage in Your project
+
+To use this crate in your project add following to your `Cargo.toml`:
+
+```toml
+[dependencies]
+lc-sim = { git = "https://github.com/tombieli/lc-sim.git", branch = "main" }
+```
+
+or if you want to use released version:
+
+```toml
+[dependencies]
+lc-sim = { git = "https://github.com/tombieli/lc-sim.git", tag = "1.0.0" }
+```
+
+add import in Your code:
+
+```rust
+use lc_sim::prelude::*;
+```
+
+For more information about usage see [example](examples/counter_test_bench.rs) and documentation below.
+
 # Main concepts
 
 ## Signal
