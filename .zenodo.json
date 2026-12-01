@@ -1,5 +1,7 @@
 {
+  "$schema": "https://zenodo.org/schemas/deposits/records/legacyrecord.json",
   "title": "Logic Circuit Simulation Library - lc-sim",
+  "version": "1.0.0",
   "description": "Logic circuit simulation utility written in Rust.",
   "creators": [
     {
